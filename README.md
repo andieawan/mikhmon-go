@@ -28,7 +28,7 @@ Spesifikasi minimal: 1 core, RAM 1 GB, disk 4 GB. CT harus bisa menjangkau IP ro
 
 ```bash
 apt update && apt install -y git
-git clone https://github.com/USERNAME/mikhmon-go.git /opt/mikhmon-go
+git clone https://github.com/andieawan/mikhmon-go.git /opt/mikhmon-go
 cd /opt/mikhmon-go
 ./install.sh
 ```
