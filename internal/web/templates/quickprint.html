@@ -14,7 +14,7 @@
   {{else}}<p class="muted">Belum ada preset. Buat di bawah — setelah itu cukup satu klik untuk generate & cetak.</p>{{end}}
   </div>
 </div>
-<details class="card" {{if $e.ID}}open{{end}}><summary><b>{{if $e.ID}}Edit preset {{$e.Name}}{{else}}➕ Preset baru{{end}}</b></summary>
+<details class="card" {{if $e.ID}}open{{end}}><summary><b>{{if $e.ID}}Edit preset {{$e.Name}}{{else}}{{icon "plus"}}Preset baru{{end}}</b></summary>
 <form method="post" action="{{$r}}/quickprint/save">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$e.ID}}">
   <div class="cols"><div>
@@ -38,6 +38,6 @@
   <label>Mesin <select name="engine"><option value="api" {{if eq $e.Engine "api"}}selected{{end}}>API</option><option value="script" {{if eq $e.Engine "script"}}selected{{end}}>Script di router (ROS v7)</option></select></label>
   <label class="chk"><input type="checkbox" name="qr" {{if $e.QR}}checked{{end}}> Cetak dengan QR</label>
   </div></div>
-  <button class="btn primary">💾 Simpan Preset</button>
+  <button class="btn primary">{{icon "save"}}Simpan Preset</button>
 </form></details>
 {{end}}

@@ -1,6 +1,5 @@
 {{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}
 <div class="card narrow wide">
-<h2>Tambah User Hotspot</h2>
 <form method="post" action="{{$r}}/hotspot/users/add">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <label>Server <select name="server"><option value="all">all</option>{{range $d.Servers}}<option>{{index . "name"}}</option>{{end}}</select></label>

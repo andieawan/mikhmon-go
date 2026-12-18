@@ -10,7 +10,7 @@
     {{if ne . $d.Default}}<form method="post" action="/templates/default" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.}}"><button class="btn sm">Jadikan default</button></form>{{end}}
     <form method="post" action="/templates/delete" class="inline" onsubmit="return confirm('Hapus template {{.}}?')"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.}}"><button class="btn sm danger">Hapus</button></form></td></tr>{{end}}
   </table>
-  <p><a class="btn" href="/templates">➕ Template baru</a></p>
+  <p><a class="btn" href="/templates">{{icon "plus"}}Template baru</a></p>
   <h3>Logo Voucher</h3>
   <p><img src="/logo" alt="logo" style="max-height:48px;background:#fff;border-radius:4px"></p>
   <form method="post" action="/templates/logo" enctype="multipart/form-data">
@@ -26,7 +26,7 @@
     <label>Isi template (boleh tempel langsung template Mikhmon/PHP)
       <textarea name="source" rows="18" spellcheck="false" class="code">{{$d.Source}}</textarea></label>
     <label class="chk"><input type="checkbox" name="make_default"> Jadikan template default saat cetak</label>
-    <div class="row"><button type="button" class="btn" id="btnprev">👁️ Preview</button><button class="btn primary">💾 Simpan</button></div>
+    <div class="row"><button type="button" class="btn" id="btnprev">{{icon "eye"}}Preview</button><button class="btn primary">{{icon "save"}}Simpan</button></div>
   </form>
   <p class="muted small">Variabel: {{range $d.Vars}}<code>${{.}}</code> {{end}}<br>
   Kondisi: <code>&lt;?php if ($usermode == "vc") { ?&gt;</code> … <code>&lt;?php } elseif (…) { ?&gt;</code> … <code>&lt;?php } ?&gt;</code>.

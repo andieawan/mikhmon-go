@@ -1,7 +1,7 @@
 {{define "content"}}{{$r := printf "/r/%d" .Router.ID}}
 <form method="post" action="{{$r}}/system/scheduler/action" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <div class="row"><select name="act"><option value="enable">Enable</option><option value="disable">Disable</option><option value="remove">Hapus</option></select>
+  <div class="row"><span class="selcount"></span><select name="act"><option value="enable">Enable</option><option value="disable">Disable</option><option value="remove">Hapus</option></select>
   <button class="btn" onclick="return confirm('Jalankan aksi untuk yang dicentang?')">Jalankan</button>
   <input class="tfilter" placeholder="filter…" oninput="filterTable(this)"></div>
   <div class="scroll"><table class="tbl"><thead><tr><th><input type="checkbox" onclick="checkAll(this)"></th><th>Nama</th><th>Start</th><th>Interval</th><th>Next Run</th><th>Run Count</th><th>Comment</th></tr></thead>

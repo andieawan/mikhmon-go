@@ -18,8 +18,8 @@
   <label class="chk"><input type="checkbox" name="disabled" {{if truthy (index $u "disabled")}}checked{{end}}> Disabled</label>
   </div></div>
   <p class="muted small">Comment berisi tanggal expired (mis. dec/19/2026 15:20:44) atau kode batch (vc-…/up-…). Mengosongkan comment membuat masa aktif dihitung ulang saat login berikutnya.</p>
-  <div class="row"><button class="btn primary">💾 Simpan</button>
-  <a class="btn" target="_blank" href="{{$r}}/hotspot/print?user={{index $u "name"}}">🖨️ Cetak</a>
+  <div class="row"><button class="btn primary">{{icon "save"}}Simpan</button>
+  <a class="btn" target="_blank" href="{{$r}}/hotspot/print?user={{index $u "name"}}">{{icon "printer"}}Cetak</a>
   <a class="btn" href="javascript:history.back()">Batal</a></div>
 </form>
 </div>

@@ -1,73 +1,146 @@
 <!doctype html>
-<html lang="id">
+<html lang="id" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
 <title>{{.Title}}{{with .Router}} · {{.Session}}{{end}} · Mikhmon-Go</title>
+<script>try{var t=localStorage.getItem('mg-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="/static/style.css?v={{ver}}">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f7cff'/%3E%3Cpath d='M8 21a11 11 0 0 1 16 0M11 17.5a7 7 0 0 1 10 0' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='24' r='2' fill='white'/%3E%3C/svg%3E">
 <script src="/static/app.js?v={{ver}}" defer></script>
 </head>
-<body class="{{if .Bare}}bare{{end}}">
-{{if .Bare}}{{template "content" .}}{{else if .Admin}}
-<input type="checkbox" id="navtoggle" hidden>
+<body class="{{if .Bare}}bare{{else if .Admin}}app{{else}}auth{{end}}">
+{{if .Bare}}{{template "content" .}}{{else}}
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<defs>
+<symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+<symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M16 4.5a3.5 3.5 0 0 1 0 7M18 14.5c2 .7 3.5 2.6 3.5 5.5"/></symbol>
+<symbol id="i-user-plus" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3 20c0-3.6 3.1-6 7-6s7 2.4 7 6M19 8v6M16 11h6"/></symbol>
+<symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+<symbol id="i-ticket" viewBox="0 0 24 24"><path d="M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4z"/><path d="M14 7v2M14 11v2M14 15v2"/></symbol>
+<symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></symbol>
+<symbol id="i-wifi" viewBox="0 0 24 24"><path d="M2 9a15 15 0 0 1 20 0M5.5 12.5a10 10 0 0 1 13 0M9 16a5 5 0 0 1 6 0M12 19.5h.01"/></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+<symbol id="i-cookie" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9 3 3 0 0 0 4 4 3 3 0 0 0 5 5z"/><path d="M8.5 9.5h.01M8 15h.01M13 16.5h.01M12 12h.01"/></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M17 6l3 3M15 8l2 2"/></symbol>
+<symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/></symbol>
+<symbol id="i-activity" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+<symbol id="i-user-x" viewBox="0 0 24 24"><circle cx="10" cy="8" r="3.5"/><path d="M3 20c0-3.6 3.1-6 7-6s7 2.4 7 6M17 6l4 4M21 6l-4 4"/></symbol>
+<symbol id="i-receipt" viewBox="0 0 24 24"><path d="M6 2h12v20l-3-2-3 2-3-2-3 2z"/><path d="M9 7h6M9 11h6M9 15h4"/></symbol>
+<symbol id="i-chart" viewBox="0 0 24 24"><path d="M3 21h18M6 17v-5M11 17V6M16 17v-8M21 17v-3"/></symbol>
+<symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4M9 12h6M9 16h6"/></symbol>
+<symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3"/></symbol>
+<symbol id="i-trending" viewBox="0 0 24 24"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+<symbol id="i-server" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/><path d="M7 7.5h.01M7 16.5h.01"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V3h9l9 9-9 9z"/><path d="M7.5 7.5h.01"/></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></symbol>
+<symbol id="i-printer" viewBox="0 0 24 24"><path d="M6 9V3h12v6M6 18H4v-7a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v7h-2"/><path d="M6 14h12v7H6z"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M5 3h11l3 3v15H5z"/><path d="M8 3v5h7V3M8 21v-7h8v7"/></symbol>
+<symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v5M15 2v5M6 7h12v4a6 6 0 0 1-12 0zM12 17v5"/></symbol>
+<symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 0 0-14.5-4.5L3 9M3 4v5h5M4 13a8 8 0 0 0 14.5 4.5L21 15M21 20v-5h-5"/></symbol>
+<symbol id="i-power" viewBox="0 0 24 24"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+<symbol id="i-wrench" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.8-.3-.3-2.8z"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6"/></symbol>
+<symbol id="i-qr" viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h3v3h-3zM18 18h3v3h-3zM14 20.5h.01M20.5 14h.01"/></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3L2 20h20z"/><path d="M12 9v5M12 17.5h.01"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z"/></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
+<symbol id="i-logout" viewBox="0 0 24 24"><path d="M9 4H5v16h4M16 8l4 4-4 4M20 12H10"/></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/></symbol>
+<symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13 7l4 4"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></symbol>
+<symbol id="i-wallet" viewBox="0 0 24 24"><path d="M3 7h15a3 3 0 0 1 3 3v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 7l12-4v4M16.5 14h.01"/></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+<symbol id="i-chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></symbol>
+</defs></svg>
+{{if .Admin}}
 <header class="top">
-  <label for="navtoggle" class="burger">☰</label>
-  <a class="brand" href="/">MIKHMON<span>-GO</span></a>
-  <span class="title">{{.Title}}</span>
-  <div class="top-right">
-    {{if .Routers}}
-    <select onchange="if(this.value)location=this.value">
-      <option value="">— pilih router —</option>
+  <button class="iconbtn burger" type="button" data-nav aria-label="Menu">{{icon "menu"}}</button>
+  <a class="brand" href="/"><span class="logo">{{icon "wifi"}}</span><span>Mikhmon<b>Go</b></span></a>
+  {{if .Routers}}
+  <label class="routersel" title="Pilih router">{{icon "server"}}
+    <select onchange="if(this.value)location=this.value" aria-label="Pilih router">
+      <option value="">Pilih router…</option>
       {{range .Routers}}<option value="/r/{{.ID}}/" {{if $.Router}}{{if eq .ID $.Router.ID}}selected{{end}}{{end}}>{{.Session}}</option>{{end}}
-    </select>{{end}}
-    <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn sm">Logout</button></form>
+    </select></label>{{end}}
+  <div class="top-right">
+    <button class="searchbtn" type="button" data-palette aria-label="Cari menu">{{icon "search"}}<span>Cari menu…</span><kbd>Ctrl K</kbd></button>
+    <button class="iconbtn" type="button" data-theme-toggle aria-label="Ganti tema"><span class="t-dark">{{icon "moon"}}</span><span class="t-light">{{icon "sun"}}</span></button>
+    <details class="usermenu"><summary class="iconbtn" aria-label="Akun">{{icon "user"}}</summary>
+      <div class="menu-pop"><div class="muted small">Masuk sebagai</div><b>{{.Admin}}</b><hr>
+        <a href="/account">{{icon "key"}} Ganti password</a>
+        <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button>{{icon "logout"}} Keluar</button></form></div></details>
   </div>
 </header>
-<nav class="side">
+<nav class="side" id="sidenav" aria-label="Navigasi utama">
   {{with .Router}}{{$r := printf "/r/%d" .ID}}
-  <div class="side-head">{{if .HotspotName}}{{.HotspotName}}{{else}}{{.Session}}{{end}}</div>
-  <a href="{{$r}}/" class="{{if eq $.Active "dashboard"}}on{{end}}">🏠 Dashboard</a>
-  <div class="grp">Hotspot</div>
-  <a href="{{$r}}/hotspot/users" class="{{if eq $.Active "users"}}on{{end}}">👥 User List</a>
-  <a href="{{$r}}/hotspot/users/add">➕ Tambah User</a>
-  <a href="{{$r}}/quickprint" class="{{if eq $.Active "quick"}}on{{end}}">⚡ Quick Print</a>
-  <a href="{{$r}}/hotspot/generate" class="{{if eq $.Active "generate"}}on{{end}}">🎟️ Generate</a>
-  <a href="{{$r}}/hotspot/profiles" class="{{if eq $.Active "profiles"}}on{{end}}">🧾 User Profile</a>
-  <a href="{{$r}}/hotspot/active" class="{{if eq $.Active "active"}}on{{end}}">📶 Hotspot Active</a>
-  <a href="{{$r}}/hotspot/hosts" class="{{if eq $.Active "hosts"}}on{{end}}">💻 Hosts</a>
-  <a href="{{$r}}/hotspot/ipbinding" class="{{if eq $.Active "ipbinding"}}on{{end}}">🔗 IP Bindings</a>
-  <a href="{{$r}}/hotspot/cookies" class="{{if eq $.Active "cookies"}}on{{end}}">🍪 Cookies</a>
-  <a href="{{$r}}/loginpage" class="{{if eq $.Active "loginpage"}}on{{end}}">🔐 Halaman Login</a>
-  <div class="grp">PPP</div>
-  <a href="{{$r}}/ppp/secrets" class="{{if eq $.Active "ppp-secrets"}}on{{end}}">🔑 PPP Secrets</a>
-  <a href="{{$r}}/ppp/profiles" class="{{if eq $.Active "ppp-profiles"}}on{{end}}">📋 PPP Profiles</a>
-  <a href="{{$r}}/ppp/active" class="{{if eq $.Active "ppp-active"}}on{{end}}">🟢 PPP Active</a>
-  <a href="{{$r}}/ppp/inactive" class="{{if eq $.Active "ppp-inactive"}}on{{end}}">⚪ PPP Inactive</a>
-  <a href="{{$r}}/billing" class="{{if eq $.Active "billing"}}on{{end}}">🧾 Tagihan PPPoE</a>
-  <div class="grp">Lainnya</div>
-  <a href="{{$r}}/report" class="{{if eq $.Active "report"}}on{{end}}">💰 Laporan</a>
-  <a href="{{$r}}/log" class="{{if eq $.Active "log"}}on{{end}}">📜 Log</a>
-  <a href="{{$r}}/dhcp-leases" class="{{if eq $.Active "dhcp"}}on{{end}}">🌐 DHCP Leases</a>
-  <a href="{{$r}}/traffic" class="{{if eq $.Active "traffic"}}on{{end}}">📈 Traffic Monitor</a>
-  <a href="{{$r}}/system/scheduler" class="{{if eq $.Active "scheduler"}}on{{end}}">⏱️ Scheduler</a>
-  <a href="/routers/{{.ID}}/edit">⚙️ Setting Router</a>
+  <div class="side-router"><span class="dot"></span><div><b>{{if .HotspotName}}{{.HotspotName}}{{else}}{{.Session}}{{end}}</b><small>{{.Host}} · {{.ConnType}}</small></div></div>
+  <a href="{{$r}}/" class="{{if eq $.Active "dashboard"}}on{{end}}">{{icon "home"}}Dashboard</a>
+  <div class="grp">Voucher Hotspot</div>
+  <a href="{{$r}}/quickprint" class="{{if eq $.Active "quick"}}on{{end}}">{{icon "bolt"}}Quick Print</a>
+  <a href="{{$r}}/hotspot/generate" class="{{if eq $.Active "generate"}}on{{end}}">{{icon "ticket"}}Generate</a>
+  <a href="{{$r}}/hotspot/users" class="{{if eq $.Active "users"}}on{{end}}">{{icon "users"}}User Hotspot</a>
+  <a href="{{$r}}/hotspot/profiles" class="{{if eq $.Active "profiles"}}on{{end}}">{{icon "layers"}}User Profile</a>
+  <a href="{{$r}}/hotspot/active" class="{{if eq $.Active "active"}}on{{end}}">{{icon "wifi"}}Sedang Aktif</a>
+  <details class="subgrp" {{if or (eq $.Active "hosts") (eq $.Active "ipbinding") (eq $.Active "cookies") (eq $.Active "loginpage")}}open{{end}}><summary>{{icon "more"}}Lainnya {{icon "chev"}}</summary>
+  <a href="{{$r}}/hotspot/hosts" class="{{if eq $.Active "hosts"}}on{{end}}">{{icon "monitor"}}Hosts</a>
+  <a href="{{$r}}/hotspot/ipbinding" class="{{if eq $.Active "ipbinding"}}on{{end}}">{{icon "link"}}IP Bindings</a>
+  <a href="{{$r}}/hotspot/cookies" class="{{if eq $.Active "cookies"}}on{{end}}">{{icon "cookie"}}Cookies</a>
+  <a href="{{$r}}/loginpage" class="{{if eq $.Active "loginpage"}}on{{end}}">{{icon "lock"}}Halaman Login</a>
+  </details>
+  <div class="grp">PPPoE</div>
+  <a href="{{$r}}/billing" class="{{if eq $.Active "billing"}}on{{end}}">{{icon "receipt"}}Tagihan</a>
+  <a href="{{$r}}/ppp/secrets" class="{{if eq $.Active "ppp-secrets"}}on{{end}}">{{icon "key"}}Secrets</a>
+  <a href="{{$r}}/ppp/active" class="{{if eq $.Active "ppp-active"}}on{{end}}">{{icon "activity"}}Aktif</a>
+  <a href="{{$r}}/ppp/inactive" class="{{if eq $.Active "ppp-inactive"}}on{{end}}">{{icon "user-x"}}Tidak Aktif</a>
+  <a href="{{$r}}/ppp/profiles" class="{{if eq $.Active "ppp-profiles"}}on{{end}}">{{icon "list"}}Profiles</a>
+  <div class="grp">Laporan & Sistem</div>
+  <a href="{{$r}}/report" class="{{if eq $.Active "report"}}on{{end}}">{{icon "chart"}}Laporan Penjualan</a>
+  <a href="{{$r}}/traffic" class="{{if eq $.Active "traffic"}}on{{end}}">{{icon "trending"}}Traffic</a>
+  <a href="{{$r}}/log" class="{{if eq $.Active "log"}}on{{end}}">{{icon "file"}}Log</a>
+  <a href="{{$r}}/dhcp-leases" class="{{if eq $.Active "dhcp"}}on{{end}}">{{icon "globe"}}DHCP Leases</a>
+  <a href="{{$r}}/system/scheduler" class="{{if eq $.Active "scheduler"}}on{{end}}">{{icon "clock"}}Scheduler</a>
+  <a href="/routers/{{.ID}}/edit">{{icon "settings"}}Setting Router</a>
   {{end}}
   <div class="grp">Aplikasi</div>
-  <a href="/" class="{{if eq .Active "routers"}}on{{end}}">🖧 Daftar Router</a>
-  <a href="/routers/new">➕ Tambah Router</a>
-  <a href="/templates" class="{{if eq .Active "templates"}}on{{end}}">🎫 Template Voucher</a>
-  <a href="/account" class="{{if eq .Active "account"}}on{{end}}">👤 Akun ({{.Admin}})</a>
-  <div class="ver">v{{ver}}</div>
+  <a href="/" class="{{if eq .Active "routers"}}on{{end}}">{{icon "server"}}Daftar Router</a>
+  <a href="/templates" class="{{if eq .Active "templates"}}on{{end}}">{{icon "tag"}}Template Voucher</a>
+  <a href="/account" class="{{if eq .Active "account"}}on{{end}}">{{icon "user"}}Akun</a>
+  <div class="ver">Mikhmon-Go v{{ver}}</div>
 </nav>
+<div class="scrim" data-nav></div>
 <main class="main">
-  {{with .Flash}}<div class="flash">{{.}}</div>{{end}}
+  <div class="pagehead"><h1>{{.Title}}</h1>{{with .Router}}<span class="crumb">{{.Session}}</span>{{end}}</div>
   {{template "content" .}}
 </main>
+{{with .Router}}{{$r := printf "/r/%d" .ID}}
+<nav class="bottomnav" aria-label="Navigasi cepat">
+  <a href="{{$r}}/" class="{{if eq $.Active "dashboard"}}on{{end}}">{{icon "home"}}<span>Beranda</span></a>
+  <a href="{{$r}}/hotspot/users" class="{{if eq $.Active "users"}}on{{end}}">{{icon "users"}}<span>User</span></a>
+  <a href="{{$r}}/quickprint" class="{{if eq $.Active "quick"}}on{{end}}">{{icon "bolt"}}<span>Cetak</span></a>
+  <a href="{{$r}}/billing" class="{{if eq $.Active "billing"}}on{{end}}">{{icon "receipt"}}<span>Tagihan</span></a>
+  <button type="button" data-nav>{{icon "menu"}}<span>Menu</span></button>
+</nav>{{end}}
+<dialog id="palette" aria-label="Cari menu"><input id="pq" placeholder="Ketik nama menu… (Enter untuk membuka)" autocomplete="off"><ul id="pl"></ul></dialog>
 {{else}}
 <main class="center">
-  {{with .Flash}}<div class="flash">{{.}}</div>{{end}}
+  <div class="authbrand"><span class="logo lg">{{icon "wifi"}}</span><div><b>Mikhmon<span>Go</span></b><small>Panel Hotspot & PPPoE MikroTik</small></div></div>
   {{template "content" .}}
 </main>
+{{end}}
+<div id="toasts" aria-live="polite">{{with .Flash}}<div class="toast">{{.}}</div>{{end}}</div>
 {{end}}
 </body>
 </html>

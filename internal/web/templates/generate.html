@@ -1,6 +1,5 @@
 {{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}
 <div class="card narrow wide">
-<h2>Generate User</h2>
 <form method="post" action="{{$r}}/hotspot/generate">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <div class="cols">
@@ -26,7 +25,7 @@
     </select></label>
   </div></div>
   <p class="muted">Time limit sebaiknya lebih kecil dari validity profile.</p>
-  <button class="btn primary">🎟️ Generate</button>
+  <button class="btn primary">{{icon "ticket"}}Generate</button>
 </form>
 </div>
 {{end}}

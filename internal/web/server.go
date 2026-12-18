@@ -28,7 +28,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.3.0"
+const Version = "0.4.0"
 
 type Server struct {
 	st       *store.Store
@@ -96,6 +96,9 @@ var funcs = template.FuncMap{
 	"eq2":    func(a, b string) bool { return a == b },
 	"ver":    func() string { return Version },
 	"truthy": func(v string) bool { return v == "true" || v == "yes" },
+	"icon": func(name string) template.HTML {
+		return template.HTML(`<svg class="i" aria-hidden="true"><use href="#i-` + template.HTMLEscapeString(name) + `"/></svg>`)
+	},
 }
 
 func (s *Server) loadTemplates() error {

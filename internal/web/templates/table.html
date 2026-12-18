@@ -1,7 +1,7 @@
 {{define "content"}}{{$d := .Data}}
 <form method="post" action="{{$d.RemoveURL}}" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <div class="row"><b>{{len $d.Rows}} item</b>{{if $d.Def.Removable}}<button class="btn danger sm" onclick="return confirm('Hapus item yang dicentang?')">Hapus yang dicentang</button>{{end}}
+  <div class="row"><b>{{len $d.Rows}} item</b> <span class="selcount"></span>{{if $d.Def.Removable}}<button class="btn danger sm" onclick="return confirm('Hapus item yang dicentang?')">Hapus yang dicentang</button>{{end}}
   <input class="tfilter" placeholder="filter tabel…" oninput="filterTable(this)"></div>
   <div class="scroll"><table class="tbl">
     <thead><tr>{{if $d.Def.Removable}}<th><input type="checkbox" onclick="checkAll(this)"></th>{{end}}{{range $d.Def.Heads}}<th>{{.}}</th>{{end}}</tr></thead>
@@ -9,7 +9,7 @@
     {{range $row := $d.Rows}}<tr class="{{if truthy (index $row "disabled")}}dis{{end}}">
       {{if $d.Def.Removable}}<td><input type="checkbox" name="id" value="{{index $row ".id"}}"></td>{{end}}
       {{range $c := $d.Def.Cols}}<td>{{if index $d.Def.Bytes $c}}{{bytes (index $row $c)}}{{else}}{{index $row $c}}{{end}}</td>{{end}}
-    </tr>{{else}}<tr><td colspan="20" class="muted">Kosong.</td></tr>{{end}}
+    </tr>{{else}}<tr><td colspan="20" class="empty">Kosong.</td></tr>{{end}}
     </tbody></table></div>
 </form>
 {{end}}

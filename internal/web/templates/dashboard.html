@@ -1,46 +1,50 @@
 {{define "content"}}{{$s := .Data}}{{$r := printf "/r/%d" .Router.ID}}
 <div id="dash" data-url="{{$r}}/api/stats" data-reload="{{.Router.Reload}}" data-traffic="{{$r}}/api/traffic">
-<div class="grid3">
-  <div class="card info">🕒 <b id="d-date">{{$s.Date}} {{$s.Time}}</b><br><span class="muted">Uptime: <span id="d-uptime">{{$s.Uptime}}</span></span></div>
-  <div class="card info">📟 {{$s.Board}} {{with $s.Model}}({{.}}){{end}}<br><span class="muted">RouterOS {{$s.Version}}</span></div>
-  <div class="card info">⚙️ CPU <b id="d-cpu">{{$s.CPU}}</b>%<br><span class="muted">RAM bebas <span id="d-mem">{{$s.FreeMem}}</span> · HDD bebas {{$s.FreeHDD}}</span></div>
-</div>
-<h3 class="sec">Hotspot</h3>
 <div class="grid4">
-  <a class="tile blue" href="{{$r}}/hotspot/active"><b id="d-hsa">{{$s.HSActive}}</b> Hotspot Active</a>
-  <a class="tile green" href="{{$r}}/hotspot/users"><b id="d-hsu">{{$s.HSUsers}}</b> Hotspot User</a>
-  <a class="tile yellow" href="{{$r}}/hotspot/users/add"><b>Add</b> User</a>
-  <a class="tile red" href="{{$r}}/hotspot/generate"><b>Generate</b> User</a>
+  <a class="tile blue" href="{{$r}}/hotspot/active">{{icon "wifi"}}<b id="d-hsa">{{$s.HSActive}}</b>Hotspot aktif</a>
+  <a class="tile green" href="{{$r}}/report">{{icon "wallet"}}<b id="d-it">{{money $s.Currency $s.IncomeToday}}</b>Pendapatan hari ini · {{$s.SoldToday}} voucher</a>
+  <a class="tile yellow" href="{{$r}}/ppp/active">{{icon "activity"}}<b id="d-ppa">{{$s.PPPActive}}</b>PPPoE online dari {{$s.PPPSecrets}}</a>
+  <a class="tile red" href="{{$r}}/hotspot/users">{{icon "users"}}<b id="d-hsu">{{$s.HSUsers}}</b>Total user hotspot</a>
 </div>
-<h3 class="sec">PPP</h3>
-<div class="grid4">
-  <a class="tile green" href="{{$r}}/ppp/active"><b id="d-ppa">{{$s.PPPActive}}</b> PPP Active</a>
-  <a class="tile red" href="{{$r}}/ppp/inactive"><b>{{$s.PPPSecrets}}</b> PPP Secret</a>
-  <a class="tile blue" href="{{$r}}/ppp/secrets"><b>Kelola</b> Secrets</a>
-  <a class="tile yellow" href="{{$r}}/ppp/profiles"><b>Kelola</b> Profiles</a>
+
+<div class="row">
+  <a class="btn primary" href="{{$r}}/quickprint">{{icon "bolt"}}Quick Print</a>
+  <a class="btn" href="{{$r}}/hotspot/generate">{{icon "ticket"}}Generate</a>
+  <a class="btn" href="{{$r}}/hotspot/users/add">{{icon "user-plus"}}Tambah user</a>
+  <a class="btn" href="{{$r}}/billing">{{icon "receipt"}}Tagihan PPPoE</a>
 </div>
+
 <div class="cols">
   <div class="card">
-    <h3>Traffic {{.Router.Iface}}</h3>
-    <canvas id="chart" height="160"></canvas>
-    <p class="muted">RX <b id="t-rx">-</b> · TX <b id="t-tx">-</b></p>
+    <div class="row" style="justify-content:space-between;margin:0 0 10px"><h3 style="margin:0">{{icon "trending"}} Traffic {{.Router.Iface}}</h3>
+      <span class="small"><span style="color:#18b67a">● RX</span> <b id="t-rx">-</b> &nbsp; <span style="color:#4f7cff">● TX</span> <b id="t-tx">-</b></span></div>
+    <canvas id="chart" height="180"></canvas>
   </div>
   <div class="card">
-    <h3>Pendapatan</h3>
-    <p>Hari ini: <b id="d-it">{{money $s.Currency $s.IncomeToday}}</b> ({{$s.SoldToday}} voucher)</p>
-    <p>Bulan ini: <b id="d-im">{{money $s.Currency $s.IncomeMonth}}</b> ({{$s.SoldMonth}} voucher)</p>
-    <h3>Hotspot Log <a class="small" href="{{$r}}/log">lihat semua</a></h3>
+    <h3>{{icon "wallet"}} Pendapatan voucher</h3>
+    <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:6px">
+      <div><div class="muted small">Hari ini</div><div style="font-size:20px;font-weight:700">{{money $s.Currency $s.IncomeToday}}</div><div class="muted small">{{$s.SoldToday}} voucher</div></div>
+      <div><div class="muted small">Bulan ini</div><div style="font-size:20px;font-weight:700" id="d-im">{{money $s.Currency $s.IncomeMonth}}</div><div class="muted small">{{$s.SoldMonth}} voucher</div></div>
+    </div>
+    <div class="row" style="justify-content:space-between;margin:14px 0 4px"><h3 style="margin:0">{{icon "file"}} Log hotspot</h3><a class="small" href="{{$r}}/log">Lihat semua</a></div>
     <table class="tbl small"><tbody>
-    {{range $s.Logs}}<tr><td>{{index . "time"}}</td><td>{{index . "message"}}</td></tr>{{else}}<tr><td class="muted">Belum ada log.</td></tr>{{end}}
+    {{range $s.Logs}}<tr><td class="nowrap muted">{{index . "time"}}</td><td>{{index . "message"}}</td></tr>{{else}}<tr><td class="empty">Belum ada log.</td></tr>{{end}}
     </tbody></table>
   </div>
 </div>
-<div class="card danger-zone">
-  <h3>Sistem</h3>
-  <form method="post" action="{{$r}}/system/reboot" class="inline" onsubmit="return askConfirm(this,'reboot','{{.Router.Session}}')">
-    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm"><button class="btn danger">🔄 Reboot Router</button></form>
-  <form method="post" action="{{$r}}/system/shutdown" class="inline" onsubmit="return askConfirm(this,'shutdown','{{.Router.Session}}')">
-    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm"><button class="btn danger">⏻ Shutdown Router</button></form>
+
+<div class="grid3">
+  <div class="card info"><span class="ic">{{icon "clock"}}</span><div><b id="d-date">{{$s.Date}} {{$s.Time}}</b><div class="muted small">Uptime <span id="d-uptime">{{$s.Uptime}}</span></div></div></div>
+  <div class="card info"><span class="ic">{{icon "server"}}</span><div><b>{{$s.Board}}</b>{{with $s.Model}} <span class="muted small">{{.}}</span>{{end}}<div class="muted small">RouterOS {{$s.Version}}</div></div></div>
+  <div class="card info"><span class="ic">{{icon "cpu"}}</span><div><b>CPU <span id="d-cpu">{{$s.CPU}}</span>%</b><div class="muted small">RAM bebas <span id="d-mem">{{$s.FreeMem}}</span> · HDD bebas {{$s.FreeHDD}}</div></div></div>
 </div>
+
+<details class="card danger-zone"><summary>{{icon "power"}} Sistem router</summary>
+  <p class="muted small">Reboot/shutdown memutus semua pelanggan. Anda akan diminta mengetik nama session sebagai konfirmasi.</p>
+  <form method="post" action="{{$r}}/system/reboot" class="inline" onsubmit="return askConfirm(this,'reboot','{{.Router.Session}}')">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm"><button class="btn danger">{{icon "refresh"}}Reboot</button></form>
+  <form method="post" action="{{$r}}/system/shutdown" class="inline" onsubmit="return askConfirm(this,'shutdown','{{.Router.Session}}')">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm"><button class="btn">{{icon "power"}}Shutdown</button></form>
+</details>
 </div>
 {{end}}

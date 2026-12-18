@@ -2,16 +2,16 @@
 <div class="grid">
 {{range .Routers}}
   <div class="card router">
-    <h3>{{.Session}}</h3>
-    <p class="muted">{{.Host}}:{{.Port}} · {{.ConnType}}{{with .HotspotName}} · {{.}}{{end}}</p>
-    <div class="row">
-      <a class="btn primary" href="/r/{{.ID}}/">Buka</a>
-      <a class="btn" href="/routers/{{.ID}}/edit">Edit</a>
-      <form method="post" action="/routers/{{.ID}}/delete" class="inline" onsubmit="return confirm('Hapus router {{.Session}} dari aplikasi?')">
-        <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn danger">Hapus</button></form>
+    <div class="row" style="margin:0"><span class="logo">{{icon "server"}}</span><div><b>{{.Session}}</b><div class="muted small">{{.Host}}:{{.Port}} · {{.ConnType}}</div></div></div>
+    {{with .HotspotName}}<div class="muted small">{{.}}</div>{{end}}
+    <div class="row" style="margin:8px 0 0">
+      <a class="btn primary" href="/r/{{.ID}}/">Buka dashboard</a>
+      <a class="btn" href="/routers/{{.ID}}/edit">{{icon "settings"}}</a>
+      <form method="post" action="/routers/{{.ID}}/delete" class="inline" onsubmit="return confirm('Hapus router {{.Session}} dari aplikasi? Data di router tidak diubah.')">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn" aria-label="Hapus">{{icon "trash"}}</button></form>
     </div>
   </div>
 {{end}}
-  <a class="card router add" href="/routers/new">➕ Tambah Router</a>
+  <a class="card router add" href="/routers/new">{{icon "plus"}} Tambah router</a>
 </div>
 {{end}}

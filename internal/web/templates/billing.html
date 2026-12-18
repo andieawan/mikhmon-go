@@ -15,7 +15,7 @@
   <div><label>No. WhatsApp <input name="phone" value="{{.Phone}}" placeholder="08xx / 628xx"></label>
   <label>Catatan <input name="note" value="{{.Note}}"></label>
   <label class="chk"><input type="checkbox" name="active" {{if .Active}}checked{{end}}> Aktif ditagih</label>
-  <button class="btn primary">💾 Simpan</button> <a class="btn" href="{{$r}}/billing">Batal</a></div>
+  <button class="btn primary">{{icon "save"}}Simpan</button> <a class="btn" href="{{$r}}/billing">Batal</a></div>
 </form></div>
 {{end}}
 
@@ -26,7 +26,7 @@
   <label>Periode <input type="month" name="period" value="{{$d.Period}}" required></label>
   <label>Jumlah <input type="number" name="amount" min="0" value="{{printf "%.0f" .Fee}}" required></label>
   <label>Catatan <input name="note" placeholder="tunai / transfer"></label>
-  <button class="btn primary">✅ Simpan pembayaran</button> <a class="btn" href="{{$r}}/billing">Batal</a>
+  <button class="btn primary">{{icon "check"}}Simpan pembayaran</button> <a class="btn" href="{{$r}}/billing">Batal</a>
 </form>{{if .Isolated}}<p class="muted">Pelanggan sedang diisolir — isolir otomatis dibuka jika periode = bulan ini.</p>{{end}}</div>
 {{end}}
 
@@ -35,18 +35,18 @@
 <table class="tbl"><thead><tr><th>Periode</th><th>Jumlah</th><th>Dicatat</th><th>Catatan</th><th></th></tr></thead><tbody>
 {{range $d.History}}<tr><td>{{.Period}}</td><td class="num">{{money $cur .Amount}}</td><td>{{.PaidAt}}</td><td>{{.Note}}</td>
 <td><form method="post" action="{{$r}}/billing/payment/delete" class="inline" onsubmit="return confirm('Hapus catatan pembayaran ini?')"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="secret" value="{{.Secret}}"><button class="linkbtn">hapus</button></form></td></tr>
-{{else}}<tr><td colspan="5" class="muted">Belum ada pembayaran.</td></tr>{{end}}</tbody></table>
+{{else}}<tr><td colspan="5" class="empty">Belum ada pembayaran.</td></tr>{{end}}</tbody></table>
 <p><a class="btn" href="{{$r}}/billing">Tutup</a></p></div>
 {{end}}
 
 <div class="card">
   <div class="row"><b>Periode {{$d.Month}}</b>
-    <form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="check"><button class="btn sm">🔄 Periksa isolir sekarang</button></form>
+    <form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="check"><button class="btn sm">{{icon "refresh"}}Periksa isolir sekarang</button></form>
     <input class="tfilter" placeholder="filter…" oninput="filterTable(this)"></div>
   <div class="scroll"><table class="tbl">
   <thead><tr><th>Pelanggan</th><th>Profile</th><th>Online</th><th>Biaya</th><th>Jatuh tempo</th><th>Status</th><th>Terakhir bayar</th><th></th></tr></thead>
   <tbody>{{range $d.Rows}}<tr class="{{if .Disabled}}dis{{end}}">
-    <td><b>{{.Name}}</b>{{with .Comment}}<br><span class="muted small">{{.}}</span>{{end}}</td><td>{{.Profile}}</td><td>{{if .Online}}🟢{{else}}⚪{{end}}</td>
+    <td><b>{{.Name}}</b>{{with .Comment}}<br><span class="muted small">{{.}}</span>{{end}}</td><td>{{.Profile}}</td><td><span class="badge {{if .Online}}b-lunas{{else}}b-nonaktif{{end}}">{{if .Online}}online{{else}}offline{{end}}</span></td>
     {{if .Cust}}
     <td class="num">{{money $cur .Cust.Fee}}</td><td>{{.Due}}</td>
     <td><span class="badge b-{{.Status}}">{{if eq .Status "lunas"}}Lunas{{else if eq .Status "belum"}}Belum bayar{{else if eq .Status "telat"}}Telat{{else if eq .Status "lewat"}}Lewat toleransi{{else if eq .Status "isolir"}}Diisolir{{else}}Nonaktif{{end}}</span></td>
@@ -58,15 +58,15 @@
       <form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}">
       {{if .Cust.Isolated}}<input type="hidden" name="act" value="restore"><button class="btn sm">Buka isolir</button>{{else}}<input type="hidden" name="act" value="isolate"><button class="btn sm danger" onclick="return confirm('Isolir {{.Name}} sekarang?')">Isolir</button>{{end}}</form></td>
     {{else}}
-    <td colspan="4" class="muted">belum diatur</td>
+    <td colspan="4" class="empty">belum diatur</td>
     <td><a class="btn sm" href="{{$r}}/billing?edit={{.Name}}">Atur tagihan</a></td>
     {{end}}
-  </tr>{{else}}<tr><td colspan="8" class="muted">Belum ada PPP secret.</td></tr>{{end}}</tbody></table></div>
+  </tr>{{else}}<tr><td colspan="8" class="empty">Belum ada PPP secret.</td></tr>{{end}}</tbody></table></div>
 </div>
 
 <div class="cols">
 <div class="card" id="charts" data-charts="{{$d.Charts}}"><h3>Pemasukan tagihan 12 bulan</h3><canvas class="bar" data-key="billing" height="200"></canvas></div>
-<details class="card" {{if not $d.Cfg.AutoIsolate}}open{{end}}><summary><b>⚙️ Pengaturan isolir & pengingat</b></summary>
+<details class="card" {{if not $d.Cfg.AutoIsolate}}open{{end}}><summary>{{icon "settings"}} Pengaturan isolir & pengingat</summary>
 <form method="post" action="{{$r}}/billing/config">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <label class="chk"><input type="checkbox" name="auto" {{if $d.Cfg.AutoIsolate}}checked{{end}}> Isolir otomatis (diperiksa tiap 10 menit)</label>

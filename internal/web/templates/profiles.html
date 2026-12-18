@@ -1,8 +1,8 @@
 {{define "content"}}{{$r := printf "/r/%d" .Router.ID}}
 <div class="card">
-  <div class="row"><a class="btn primary" href="{{$r}}/hotspot/profiles/form">➕ Tambah Profile</a>
+  <div class="row"><a class="btn primary" href="{{$r}}/hotspot/profiles/form">{{icon "plus"}}Tambah Profile</a>
     <form method="post" action="{{$r}}/hotspot/profiles/upgrade" class="inline" onsubmit="return confirm('Tulis ulang script on-login & scheduler expired SEMUA profile Mikhmon ke versi RouterOS v7? Harga/validity/mode tetap sama.')">
-      <input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">🔧 Perbarui script semua profile (ROS v7)</button></form></div>
+      <input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">{{icon "wrench"}}Perbarui script semua profile (ROS v7)</button></form></div>
   <div class="scroll"><table class="tbl">
   <thead><tr><th>Nama</th><th>Shared</th><th>Rate Limit</th><th>Mode Expired</th><th>Validity</th><th>Harga</th><th>Harga Jual</th><th>Lock MAC</th><th></th></tr></thead>
   <tbody>

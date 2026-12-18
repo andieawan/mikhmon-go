@@ -1,4 +1,4 @@
 {{define "content"}}
-<div class="card"><h2>⚠️ Terjadi galat</h2><pre class="err">{{.Data}}</pre>
+<div class="card"><h2>{{icon "alert"}}Terjadi galat</h2><pre class="err">{{.Data}}</pre>
 <p><a class="btn" href="javascript:history.back()">Kembali</a> {{with .Router}}<a class="btn" href="/routers/{{.ID}}/edit">Cek setting router</a>{{end}}</p></div>
 {{end}}

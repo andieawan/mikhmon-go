@@ -1,60 +1,103 @@
-// JS kecil tanpa dependensi.
-function checkAll(box){box.closest('table').querySelectorAll('tbody input[type=checkbox]').forEach(c=>c.checked=box.checked)}
-function filterTable(inp){const q=inp.value.toLowerCase();const t=inp.closest('form,.card').querySelector('table');
-  t.querySelectorAll('tbody tr').forEach(r=>{r.style.display=r.textContent.toLowerCase().includes(q)?'':'none'})}
-function confirmAct(f){const a=f.act.value;if(!a){alert('Pilih aksi dulu.');return false}
+// Mikhmon-Go — JS kecil tanpa dependensi.
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+
+/* ---------- util tabel & form ---------- */
+function checkAll(box){const t=box.closest('table');$$('tbody input[type=checkbox]',t).forEach(c=>{c.checked=box.checked});updateSel(t.closest('form'))}
+function updateSel(f){if(!f)return;const n=$$('tbody input[type=checkbox]:checked',f).length;
+  $$('tbody tr',f).forEach(tr=>{const c=$('input[type=checkbox]',tr);tr.classList.toggle('sel',!!(c&&c.checked))});
+  const b=$('.selcount',f);if(b){b.textContent=n+' dipilih';b.classList.toggle('on',n>0)}}
+function filterTable(inp){const q=inp.value.toLowerCase();const t=$('table',inp.closest('form,.card'));
+  $$('tbody tr',t).forEach(r=>{r.style.display=r.textContent.toLowerCase().includes(q)?'':'none'})}
+function confirmAct(f){const a=f.act.value;if(!a){toast('Pilih aksi dulu.','warn');return false}
+  const n=$$('tbody input[type=checkbox]:checked',f).length;
+  if(!a.includes('expired')&&a!=='remove-comment'&&n===0){toast('Centang minimal satu baris.','warn');return false}
   if(a.startsWith('remove'))return confirm('Yakin menghapus? Tindakan ini tidak bisa dibatalkan.');return true}
 function askConfirm(f,op,session){const v=prompt('Ketik nama session "'+session+'" untuk '+op+' router:');if(v!==session)return false;f.confirm.value=v;return true}
 function fmtBps(b){const u=['bps','Kbps','Mbps','Gbps'];let i=0;while(b>=1000&&i<u.length-1){b/=1000;i++}return b.toFixed(i?1:0)+' '+u[i]}
 
-// grafik traffic sederhana di <canvas>
+/* ---------- toast ---------- */
+function toast(msg,kind){const box=$('#toasts');if(!box)return alert(msg);const t=document.createElement('div');t.className='toast'+(kind?' '+kind:'');
+  t.textContent=msg;decorateToast(t);box.appendChild(t)}
+function decorateToast(t){const m=t.textContent;if(/^(Gagal|❌|Galat)|gagal|tidak valid|salah/i.test(m))t.classList.add('err');else if(/^⚠️|belum/i.test(m)&&!t.classList.contains('err'))t.classList.add('warn');
+  const x=document.createElement('button');x.type='button';x.setAttribute('aria-label','Tutup');x.textContent='×';x.onclick=()=>t.remove();t.appendChild(x);
+  if(!t.classList.contains('err'))setTimeout(()=>{t.style.transition='opacity .3s';t.style.opacity=0;setTimeout(()=>t.remove(),300)},6000)}
+
+/* ---------- grafik ---------- */
 function trafficChart(url,getIface){
-  const cv=document.getElementById('chart');if(!cv)return;const ctx=cv.getContext('2d');const rx=[],tx=[],N=40;
-  function draw(){const W=cv.width=cv.clientWidth*devicePixelRatio,H=cv.height=cv.clientHeight*devicePixelRatio;ctx.clearRect(0,0,W,H);
-    const max=Math.max(1,...rx,...tx);[[rx,'#2fb37d'],[tx,'#e0645d']].forEach(([d,c])=>{ctx.strokeStyle=c;ctx.lineWidth=2*devicePixelRatio;ctx.beginPath();
-    d.forEach((v,i)=>{const x=i*W/(N-1),y=H-(v/max)*(H-10*devicePixelRatio)-4;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()});
-    ctx.fillStyle='#9aa3b2';ctx.font=(11*devicePixelRatio)+'px sans-serif';ctx.fillText(fmtBps(max),6,14*devicePixelRatio)}
-  async function tick(){try{const i=getIface?getIface():'';const r=await fetch(url+(i?'?iface='+encodeURIComponent(i):''));if(r.ok){const j=await r.json();
-    rx.push(j.rx);tx.push(j.tx);if(rx.length>N){rx.shift();tx.shift()}document.getElementById('t-rx').textContent=fmtBps(j.rx);
-    document.getElementById('t-tx').textContent=fmtBps(j.tx);draw()}}catch(e){}setTimeout(tick,2000)}
-  tick();return ()=>{rx.length=0;tx.length=0}}
+  const cv=$('#chart');if(!cv)return;const ctx=cv.getContext('2d');const rx=[],tx=[],N=40;
+  function draw(){const d=devicePixelRatio||1,W=cv.width=cv.clientWidth*d,H=cv.height=cv.clientHeight*d;ctx.clearRect(0,0,W,H);
+    const max=Math.max(1,...rx,...tx);
+    [[rx,'#18b67a'],[tx,'#4f7cff']].forEach(([s,c])=>{if(!s.length)return;const pts=s.map((v,i)=>[i*W/(N-1),H-(v/max)*(H-14*d)-4]);
+      ctx.beginPath();pts.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));ctx.strokeStyle=c;ctx.lineWidth=2*d;ctx.stroke();
+      ctx.lineTo(pts[pts.length-1][0],H);ctx.lineTo(pts[0][0],H);ctx.closePath();const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,c+'55');g.addColorStop(1,c+'00');ctx.fillStyle=g;ctx.fill()});
+    ctx.fillStyle=cssVar('--mut');ctx.font=(11*d)+'px sans-serif';ctx.fillText(fmtBps(max),8*d,14*d)}
+  async function tick(){if(document.hidden){setTimeout(tick,2000);return}
+    try{const i=getIface?getIface():'';const r=await fetch(url+(i?'?iface='+encodeURIComponent(i):''));if(r.ok){const j=await r.json();
+    rx.push(j.rx);tx.push(j.tx);if(rx.length>N){rx.shift();tx.shift()}$('#t-rx').textContent=fmtBps(j.rx);$('#t-tx').textContent=fmtBps(j.tx);draw()}}catch(e){}
+    setTimeout(tick,2000)}
+  tick();return()=>{rx.length=0;tx.length=0}}
+function shortMoney(v){if(v>=1e6)return(v/1e6).toFixed(v>=1e7?0:1)+'jt';if(v>=1e3)return(v/1e3).toFixed(0)+'rb';return String(Math.round(v))}
+function barChart(cv,labels,values,cur){
+  const d=devicePixelRatio||1,W=cv.width=cv.clientWidth*d,H=cv.height=cv.clientHeight*d,ctx=cv.getContext('2d');
+  const padL=46*d,padB=24*d,padT=12*d,max=Math.max(1,...values),n=values.length||1,bw=(W-padL)/n;
+  ctx.font=(10.5*d)+'px sans-serif';ctx.fillStyle=cssVar('--mut');ctx.strokeStyle=cssVar('--line');ctx.lineWidth=d;
+  for(let g=0;g<=4;g++){const y=padT+(H-padT-padB)*g/4;ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W,y);ctx.stroke();ctx.fillText(shortMoney(max*(1-g/4)),4*d,y+4*d)}
+  const step=Math.ceil(n/14),grad=ctx.createLinearGradient(0,padT,0,H-padB);grad.addColorStop(0,'#7c5cff');grad.addColorStop(1,'#4f7cff');
+  values.forEach((v,i)=>{const h=(H-padT-padB)*v/max,x=padL+i*bw+bw*.18,w=bw*.64,y=H-padB-h;ctx.fillStyle=v?grad:cssVar('--line');
+    const rr=Math.min(4*d,w/2,h);ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,Math.max(h,v?2:1),[rr,rr,0,0]);else ctx.rect(x,y,w,Math.max(h,1));ctx.fill();
+    if(i%step===0){ctx.fillStyle=cssVar('--mut');let l=String(labels[i]);if(l.length>9)l=l.slice(0,9);ctx.fillText(l,x,H-7*d)}});
+  cv.title=labels.map((l,i)=>l+': '+(cur||'')+' '+Math.round(values[i]).toLocaleString('id-ID')).join('\n')}
+function drawCharts(){const ch=$('#charts');if(!ch)return;const data=JSON.parse(ch.dataset.charts);
+  $$('canvas.bar').forEach(cv=>{const d=data[cv.dataset.key];if(d)barChart(cv,d.labels||[],d.values||[],data.currency)})}
+
+/* ---------- command palette ---------- */
+function openPalette(){const dlg=$('#palette');if(!dlg)return;const items=$$('#sidenav a').map(a=>{let g=a.previousElementSibling;while(g&&!g.classList.contains('grp'))g=g.previousElementSibling;const sub=a.closest('details');if(!g&&sub){g=sub.previousElementSibling;while(g&&!g.classList.contains('grp'))g=g.previousElementSibling}return{t:a.textContent.trim(),h:a.getAttribute('href'),html:a.innerHTML,g:g?g.textContent:''}});
+  const q=$('#pq'),ul=$('#pl');let sel=0,list=items;
+  function render(){const s=q.value.toLowerCase();list=items.filter(i=>i.t.toLowerCase().includes(s));sel=Math.min(sel,Math.max(0,list.length-1));
+    ul.innerHTML='';list.forEach((it,i)=>{const li=document.createElement('li');if(i===sel)li.className='on';const a=document.createElement('a');a.href=it.h;a.innerHTML=it.html;const sm=document.createElement('small');sm.textContent=it.g;a.appendChild(sm);li.appendChild(a);ul.appendChild(li)})}
+  q.value='';render();dlg.showModal();q.focus();
+  q.oninput=()=>{sel=0;render()};q.onkeydown=e=>{if(e.key==='ArrowDown'){sel=Math.min(sel+1,list.length-1);render();e.preventDefault()}
+    else if(e.key==='ArrowUp'){sel=Math.max(sel-1,0);render();e.preventDefault()}else if(e.key==='Enter'&&list[sel]){location=list[sel].h}};
+  dlg.onclick=e=>{if(e.target===dlg)dlg.close()}}
 
 document.addEventListener('DOMContentLoaded',()=>{
+  // tema
+  $$('[data-theme-toggle]').forEach(b=>b.onclick=()=>{const h=document.documentElement,t=h.dataset.theme==='dark'?'light':'dark';h.dataset.theme=t;
+    try{localStorage.setItem('mg-theme',t)}catch(e){}drawCharts()});
+  // navigasi mobile
+  $$('[data-nav]').forEach(b=>b.addEventListener('click',()=>document.body.classList.toggle('navopen')));
+  // palette
+  $$('[data-palette]').forEach(b=>b.onclick=openPalette);
+  addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openPalette()}
+    if(e.key==='Escape'){document.body.classList.remove('navopen');$$('details.usermenu[open]').forEach(d=>d.open=false)}});
+  document.addEventListener('click',e=>{$$('details.usermenu[open]').forEach(d=>{if(!d.contains(e.target))d.open=false})});
+  // toast dari server
+  $$('#toasts .toast').forEach(decorateToast);
+  // tombol loading saat submit (kecuali form target _blank)
+  document.addEventListener('submit',e=>{const f=e.target;if(e.defaultPrevented||f.target==='_blank'||f.method==='get')return;
+    const b=e.submitter||$('button:not([type=button])',f);if(b&&b.classList.contains('btn')){setTimeout(()=>{b.classList.add('loading');b.disabled=true},0)}});
+  addEventListener('pageshow',()=>$$('.btn.loading').forEach(b=>{b.classList.remove('loading');b.disabled=false}));
+  // tabel: label untuk tampilan kartu di HP + hitung baris terpilih
+  $$('table.tbl').forEach(t=>{const hs=$$('thead th',t).map(th=>th.textContent.trim());if(!hs.length)return;t.classList.add('cards');
+    $$('tbody tr',t).forEach(tr=>$$('td',tr).forEach((td,i)=>{if(!td.hasAttribute('data-label'))td.setAttribute('data-label',td.colSpan>1?'':(hs[i]||''))}))});
+  $$('form').forEach(f=>{if($('tbody input[type=checkbox]',f)){f.addEventListener('change',()=>updateSel(f));updateSel(f)}});
   // dashboard auto-reload
-  const d=document.getElementById('dash');
-  if(d){trafficChart(d.dataset.traffic);const sec=Math.max(5,+d.dataset.reload||10);
-    const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
-    setInterval(async()=>{try{const r=await fetch(d.dataset.url);if(!r.ok)return;const j=await r.json(),s=j.stats;
+  const d=$('#dash');
+  if(d){trafficChart(d.dataset.traffic);const sec=Math.max(5,+d.dataset.reload||10);const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
+    setInterval(async()=>{if(document.hidden)return;try{const r=await fetch(d.dataset.url);if(!r.ok)return;const j=await r.json(),s=j.stats;
       set('d-date',s.Date+' '+s.Time);set('d-uptime',s.Uptime);set('d-cpu',s.CPU);set('d-mem',s.FreeMem);set('d-hsa',s.HSActive);
       set('d-hsu',s.HSUsers);set('d-ppa',s.PPPActive);set('d-it',j.income_today);set('d-im',j.income_month)}catch(e){}},sec*1000)}
-  const tp=document.getElementById('trafficpage');
-  if(tp){const sel=document.getElementById('ifsel');const reset=trafficChart(tp.dataset.traffic,()=>sel.value);sel.onchange=reset}
-  // router form: port default & tes koneksi
-  const rf=document.getElementById('rform');
-  if(rf){const ct=document.getElementById('ctype'),port=document.getElementById('port');
-    ct.onchange=()=>{port.value={'api':8728,'api-ssl':8729,'rest':443}[ct.value]};
-    document.getElementById('btntest').onclick=async()=>{const out=document.getElementById('testres');out.textContent='Menghubungkan…';
-      const r=await fetch('/routers/test',{method:'POST',body:new FormData(rf)});out.textContent=await r.text()}}
+  const tp=$('#trafficpage');if(tp){const sel=$('#ifsel');const reset=trafficChart(tp.dataset.traffic,()=>sel.value);sel.onchange=reset}
+  // form router
+  const rf=$('#rform');
+  if(rf){const ct=$('#ctype'),port=$('#port');ct.onchange=()=>{port.value={'api':8728,'api-ssl':8729,'rest':443}[ct.value]};
+    $('#btntest').onclick=async e=>{const b=e.currentTarget,out=$('#testres');b.classList.add('loading');b.disabled=true;out.textContent='Menghubungkan…';
+      try{const r=await fetch('/routers/test',{method:'POST',body:new FormData(rf)});out.textContent=await r.text()}catch(err){out.textContent='Gagal: '+err}
+      b.classList.remove('loading');b.disabled=false}}
+  // preview template voucher
+  const tf=$('#tplform');
+  if(tf){$('#btnprev').onclick=async()=>{const r=await fetch('/templates/preview',{method:'POST',body:new FormData(tf)});const html=await r.text();
+    if(!r.ok){toast('Template galat: '+html,'err');return}const w=window.open('','preview');w.document.open();w.document.write(html);w.document.close()}}
+  drawCharts();let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(drawCharts,150)});
 });
-document.addEventListener('DOMContentLoaded',()=>{
-  const tf=document.getElementById('tplform');
-  if(tf){document.getElementById('btnprev').onclick=async()=>{
-    const r=await fetch('/templates/preview',{method:'POST',body:new FormData(tf)});const html=await r.text();
-    const wdw=window.open('','preview');if(!r.ok){wdw.document.body.innerText='Galat: '+html;return}
-    wdw.document.open();wdw.document.write(html);wdw.document.close()}}
-});
-// grafik batang sederhana tanpa library
-function shortMoney(v){if(v>=1e6)return (v/1e6).toFixed(v>=1e7?0:1)+'jt';if(v>=1e3)return (v/1e3).toFixed(0)+'rb';return String(Math.round(v))}
-function barChart(cv,labels,values,cur){
-  const dpr=devicePixelRatio||1,W=cv.width=cv.clientWidth*dpr,H=cv.height=cv.clientHeight*dpr,ctx=cv.getContext('2d');
-  const padL=44*dpr,padB=22*dpr,padT=10*dpr,max=Math.max(1,...values),n=values.length||1,bw=(W-padL)/n;
-  ctx.font=(10*dpr)+'px sans-serif';ctx.fillStyle='#9aa3b2';ctx.strokeStyle='#434b59';
-  for(let g=0;g<=4;g++){const y=padT+(H-padT-padB)*g/4;ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W,y);ctx.stroke();ctx.fillText(shortMoney(max*(1-g/4)),2,y+3*dpr)}
-  const step=Math.ceil(n/16);
-  values.forEach((v,i)=>{const h=(H-padT-padB)*v/max,x=padL+i*bw+bw*.15;ctx.fillStyle=v?'#3c9ee5':'#3a414d';ctx.fillRect(x,H-padB-h,bw*.7,Math.max(h,v?2:1));
-    if(i%step===0){ctx.fillStyle='#9aa3b2';let l=String(labels[i]);if(l.length>8)l=l.slice(0,8);ctx.fillText(l,x,H-6*dpr)}});
-  cv.title=labels.map((l,i)=>l+': '+(cur||'')+' '+Math.round(values[i]).toLocaleString('id-ID')).join('\n')}
-document.addEventListener('DOMContentLoaded',()=>{
-  const ch=document.getElementById('charts');if(!ch)return;const data=JSON.parse(ch.dataset.charts);
-  const draw=()=>document.querySelectorAll('canvas.bar').forEach(cv=>{const d=data[cv.dataset.key];if(d)barChart(cv,d.labels||[],d.values||[],data.currency)});
-  draw();addEventListener('resize',draw)});

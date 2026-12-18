@@ -1,5 +1,5 @@
 {{define "content"}}{{$r := printf "/r/%d" .Router.ID}}
-<details class="card"><summary><b>➕ Tambah PPP Profile</b></summary>
+<details class="card"><summary><b>{{icon "plus"}}Tambah PPP Profile</b></summary>
   <form method="post" action="{{$r}}/ppp/profiles/save" class="cols">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <div><label>Nama <input name="name" required></label>

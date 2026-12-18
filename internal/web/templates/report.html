@@ -4,8 +4,8 @@
     <select name="month" onchange="this.form.submit()">{{range $d.Months}}<option {{if eq . $d.Month}}selected{{end}}>{{.}}</option>{{end}}</select>
     <input type="date" name="day" value="{{$d.Day}}" onchange="this.form.submit()">
     <a class="btn" href="{{$r}}/report?month={{$d.Month}}">Satu bulan</a>
-    <a class="btn" href="{{$r}}/report/csv?month={{$d.Month}}&day={{$d.Day}}">⬇️ CSV</a>
-    <button type="button" class="btn" onclick="print()">🖨️ Cetak</button>
+    <a class="btn" href="{{$r}}/report/csv?month={{$d.Month}}&day={{$d.Day}}">{{icon "download"}}CSV</a>
+    <button type="button" class="btn" onclick="print()">{{icon "printer"}}Cetak</button>
   </form>
   <h2>Total: {{money $cur $d.Total}} <span class="muted">({{len $d.Sales}} voucher)</span></h2>
   <p class="muted">{{range $k, $v := $d.ByProfile}}<span class="pill">{{$k}}: {{money $cur $v}}</span> {{end}}</p>
@@ -17,11 +17,11 @@
 <div class="card noprint"><h3>Per profile — {{$d.Month}}</h3><canvas class="bar" data-key="profile" height="180"></canvas></div>
 <form method="post" action="{{$r}}/report/remove" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="month" value="{{$d.Month}}">
-  <div class="row noprint"><button class="btn danger sm" onclick="return confirm('Hapus catatan penjualan yang dicentang dari router?')">Hapus yang dicentang</button>
+  <div class="row noprint"><span class="selcount"></span><button class="btn danger sm" onclick="return confirm('Hapus catatan penjualan yang dicentang dari router?')">Hapus yang dicentang</button>
   <input class="tfilter" placeholder="filter…" oninput="filterTable(this)"></div>
   <div class="scroll"><table class="tbl">
   <thead><tr><th class="noprint"><input type="checkbox" onclick="checkAll(this)"></th><th>Tanggal</th><th>Jam</th><th>Username</th><th>Profile</th><th>Validity</th><th>IP</th><th>MAC</th><th>Harga</th><th>Comment</th></tr></thead>
   <tbody>{{range $d.Sales}}<tr><td class="noprint"><input type="checkbox" name="id" value="{{.ID}}"></td><td>{{.Date}}</td><td>{{.Time}}</td><td>{{.User}}</td><td>{{.Profile}}</td><td>{{.Validity}}</td><td>{{.IP}}</td><td>{{.MAC}}</td><td class="num">{{money "" .Price}}</td><td>{{.Comment}}</td></tr>
-  {{else}}<tr><td colspan="10" class="muted">Belum ada penjualan.</td></tr>{{end}}</tbody></table></div>
+  {{else}}<tr><td colspan="10" class="empty">Belum ada penjualan.</td></tr>{{end}}</tbody></table></div>
 </form>
 {{end}}

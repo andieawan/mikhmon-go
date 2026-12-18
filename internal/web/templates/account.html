@@ -1,6 +1,5 @@
 {{define "content"}}
 <div class="card narrow">
-  <h2>Ganti Password Admin</h2>
   <form method="post" action="/account">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>Password lama <input type="password" name="old" required></label>

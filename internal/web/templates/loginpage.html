@@ -11,7 +11,7 @@
     <label>Pengumuman <textarea name="announce" rows="3" maxlength="300">{{$c.Announce}}</textarea></label>
     <label class="chk"><input type="checkbox" name="prices" {{if $c.Prices}}checked{{end}}> Tampilkan daftar harga (dari profile yang ada harganya)</label>
     <label class="chk"><input type="checkbox" name="member" {{if $c.Member}}checked{{end}}> Tampilkan tab login Member (username + password)</label>
-    <button class="btn primary">💾 Simpan</button>
+    <button class="btn primary">{{icon "save"}}Simpan</button>
   </form>
 </div>
 <div class="card">
@@ -22,7 +22,7 @@
   <a class="btn" target="_blank" href="{{$r}}/loginpage/preview?file=alogin.html">alogin.html</a></p>
   <iframe src="{{$r}}/loginpage/preview?file=login.html" title="preview" style="width:100%;height:520px;border:0;border-radius:8px;background:#fff"></iframe>
   <h3>Pasang di MikroTik</h3>
-  <p><a class="btn primary" href="{{$r}}/loginpage/download">⬇️ Unduh ZIP</a></p>
+  <p><a class="btn primary" href="{{$r}}/loginpage/download">{{icon "download"}}Unduh ZIP</a></p>
   <ol class="muted small">
     <li>Backup dulu folder hotspot lama (Winbox → Files → folder <code>hotspot</code>, atau <code>/ip hotspot profile print</code> untuk melihat <code>html-directory</code>).</li>
     <li>Ekstrak ZIP, lalu seret file <code>login.html</code>, <code>status.html</code>, <code>logout.html</code>, <code>alogin.html</code>, <code>md5.js</code> ke folder hotspot di Winbox → Files (timpa file lama).</li>
