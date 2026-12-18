@@ -6,7 +6,8 @@ const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).t
 function checkAll(box){const t=box.closest('table');$$('tbody input[type=checkbox]',t).forEach(c=>{c.checked=box.checked});updateSel(t.closest('form'))}
 function updateSel(f){if(!f)return;const n=$$('tbody input[type=checkbox]:checked',f).length;
   $$('tbody tr',f).forEach(tr=>{const c=$('input[type=checkbox]',tr);tr.classList.toggle('sel',!!(c&&c.checked))});
-  const b=$('.selcount',f);if(b){b.textContent=n+' dipilih';b.classList.toggle('on',n>0)}}
+  const b=$('.selcount',f);if(b){b.textContent=n+' dipilih';b.classList.toggle('on',n>0)}
+  $$('[data-needsel]',f).forEach(x=>{x.disabled=n===0;x.title=n?'':'Centang item dulu'})}
 function filterTable(inp){const q=inp.value.toLowerCase();const t=$('table',inp.closest('form,.card'));
   $$('tbody tr',t).forEach(r=>{r.style.display=r.textContent.toLowerCase().includes(q)?'':'none'})}
 function confirmAct(f){const a=f.act.value;if(!a){toast('Pilih aksi dulu.','warn');return false}

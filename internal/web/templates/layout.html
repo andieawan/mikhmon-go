@@ -73,7 +73,7 @@
   <label class="routersel" title="Pilih router">{{icon "server"}}
     <select onchange="if(this.value)location=this.value" aria-label="Pilih router">
       <option value="">Pilih router…</option>
-      {{range .Routers}}<option value="/r/{{.ID}}/" {{if $.Router}}{{if eq .ID $.Router.ID}}selected{{end}}{{end}}>{{.Session}}</option>{{end}}
+      {{$nr := .NavRouter}}{{range .Routers}}<option value="/r/{{.ID}}/" {{if $nr}}{{if eq .ID $nr.ID}}selected{{end}}{{end}}>{{.Session}}</option>{{end}}
     </select></label>{{end}}
   <div class="top-right">
     <span class="idlepill" id="idlepill" title="Keluar otomatis bila tidak ada aktivitas" hidden>{{icon "clock"}}<b></b></span>
@@ -86,7 +86,7 @@
   </div>
 </header>
 <nav class="side" id="sidenav" aria-label="Navigasi utama">
-  {{with .Router}}{{$r := printf "/r/%d" .ID}}
+  {{with .NavRouter}}{{$r := printf "/r/%d" .ID}}
   <div class="side-router"><span class="dot"></span><div><b>{{if .HotspotName}}{{.HotspotName}}{{else}}{{.Session}}{{end}}</b><small>{{.Host}} · {{.ConnType}}</small></div></div>
   <a href="{{$r}}/" class="{{if eq $.Active "dashboard"}}on{{end}}">{{icon "home"}}Dashboard</a>
   <div class="grp">Voucher Hotspot</div>
@@ -127,7 +127,7 @@
   <div class="pagehead"><h1>{{.Title}}</h1>{{with .Router}}<span class="crumb">{{.Session}}</span>{{end}}</div>
   {{template "content" .}}
 </main>
-{{with .Router}}{{$r := printf "/r/%d" .ID}}
+{{with .NavRouter}}{{$r := printf "/r/%d" .ID}}
 <nav class="bottomnav" aria-label="Navigasi cepat">
   <a href="{{$r}}/" class="{{if eq $.Active "dashboard"}}on{{end}}">{{icon "home"}}<span>Beranda</span></a>
   <a href="{{$r}}/hotspot/users" class="{{if eq $.Active "users"}}on{{end}}">{{icon "users"}}<span>User</span></a>

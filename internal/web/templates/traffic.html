@@ -1,7 +1,9 @@
 {{define "content"}}{{$r := printf "/r/%d" .Router.ID}}
 <div class="card" id="trafficpage" data-traffic="{{$r}}/api/traffic">
-  <label>Interface <select id="ifsel">{{range .Data.Ifs}}<option {{if eq (index . "name") $.Data.Cur}}selected{{end}}>{{index . "name"}}</option>{{end}}</select></label>
-  <canvas id="chart" height="220"></canvas>
-  <p>RX <b id="t-rx">-</b> · TX <b id="t-tx">-</b></p>
+  <div class="row" style="justify-content:space-between;margin:0 0 10px">
+    <div class="row" style="margin:0"><h3 style="margin:0">{{icon "trending"}} Traffic</h3>
+      <select id="ifsel" class="act" aria-label="Interface">{{range .Data.Ifs}}<option {{if eq (index . "name") $.Data.Cur}}selected{{end}}>{{index . "name"}}</option>{{end}}</select></div>
+    <span class="small"><span style="color:#18b67a">● RX</span> <b id="t-rx">-</b> &nbsp; <span style="color:#4f7cff">● TX</span> <b id="t-tx">-</b></span></div>
+  <canvas id="chart" height="260"></canvas>
 </div>
 {{end}}

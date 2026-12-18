@@ -18,7 +18,7 @@
 <form method="post" action="{{$r}}/report/remove" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="month" value="{{$d.Month}}">
   <div class="row noprint"><span class="selcount"></span><button class="btn danger sm" onclick="return confirm('Hapus catatan penjualan yang dicentang dari router?')">Hapus yang dicentang</button>
-  <input class="tfilter" placeholder="filter…" oninput="filterTable(this)"></div>
+  <input class="tfilter" placeholder="Cari…" oninput="filterTable(this)"></div>
   <div class="scroll"><table class="tbl">
   <thead><tr><th class="noprint"><input type="checkbox" onclick="checkAll(this)"></th><th>Tanggal</th><th>Jam</th><th>Username</th><th>Profile</th><th>Validity</th><th>IP</th><th>MAC</th><th>Harga</th><th>Comment</th></tr></thead>
   <tbody>{{range $d.Sales}}<tr><td class="noprint"><input type="checkbox" name="id" value="{{.ID}}"></td><td>{{.Date}}</td><td>{{.Time}}</td><td>{{.User}}</td><td>{{.Profile}}</td><td>{{.Validity}}</td><td>{{.IP}}</td><td>{{.MAC}}</td><td class="num">{{money "" .Price}}</td><td>{{.Comment}}</td></tr>

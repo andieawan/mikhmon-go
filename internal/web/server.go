@@ -49,6 +49,7 @@ type session struct {
 	CSRF     string
 	LastSeen time.Time
 	Flash    string
+	LastRtr  int64 // router terakhir dibuka (untuk menu samping di halaman umum)
 }
 
 type failInfo struct {
@@ -248,6 +249,15 @@ type Page struct {
 	Active  string // menu aktif
 	Bare    bool   // tanpa sidebar (halaman cetak)
 	Data    any
+	Nav     *store.Router // router untuk menu samping bila halaman tidak terkait router
+}
+
+// NavRouter: router yang menu-nya ditampilkan di sidebar/topbar.
+func (p *Page) NavRouter() *store.Router {
+	if p.Router != nil {
+		return p.Router
+	}
+	return p.Nav
 }
 
 func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p *Page) {
@@ -263,10 +273,21 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p *
 			p.Flash = ss.Flash
 		}
 		ss.Flash = ""
+		last := ss.LastRtr
+		if p.Router != nil {
+			ss.LastRtr = p.Router.ID
+		}
 		s.mu.Unlock()
 		p.Admin = s.st.AdminName(ss.AdminID)
 		if p.Routers == nil {
 			p.Routers, _ = s.st.Routers()
+		}
+		if p.Router == nil && !p.Bare {
+			for _, rt := range p.Routers {
+				if rt.ID == last || (last == 0 && len(p.Routers) == 1) {
+					p.Nav = rt
+				}
+			}
 		}
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

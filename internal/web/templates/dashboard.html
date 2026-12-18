@@ -15,10 +15,24 @@
 </div>
 
 <div class="cols astart">
+  <div class="stack">
   <div class="card">
     <div class="row" style="justify-content:space-between;margin:0 0 10px"><h3 style="margin:0">{{icon "trending"}} Traffic {{$s.Iface}}</h3>
       <span class="small"><span style="color:#18b67a">● RX</span> <b id="t-rx">-</b> &nbsp; <span style="color:#4f7cff">● TX</span> <b id="t-tx">-</b></span></div>
     <canvas id="chart" height="180"></canvas>
+  </div>
+<div class="card"><div class="sysinfo">
+  <div class="info"><span class="ic">{{icon "clock"}}</span><div><b id="d-date">{{$s.Date}} {{$s.Time}}</b><div class="muted small">Uptime <span id="d-uptime">{{$s.Uptime}}</span></div></div></div>
+  <div class="info"><span class="ic">{{icon "server"}}</span><div><b>{{$s.Board}}</b>{{with $s.Model}} <span class="muted small">{{.}}</span>{{end}}<div class="muted small">RouterOS {{$s.Version}}</div></div></div>
+  <div class="info"><span class="ic">{{icon "cpu"}}</span><div><b>CPU <span id="d-cpu">{{$s.CPU}}</span>%</b><div class="muted small">RAM bebas <span id="d-mem">{{$s.FreeMem}}</span> · HDD bebas {{$s.FreeHDD}}</div></div></div>
+</div></div>
+<details class="card danger-zone"><summary>{{icon "power"}} Sistem router</summary>
+  <p class="muted small">Reboot/shutdown memutus semua pelanggan. Anda akan diminta mengetik nama session sebagai konfirmasi.</p>
+  <form method="post" action="{{$r}}/system/reboot" class="inline" onsubmit="return askConfirm(this,'reboot','{{.Router.Session}}')">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm"><button class="btn danger">{{icon "refresh"}}Reboot</button></form>
+  <form method="post" action="{{$r}}/system/shutdown" class="inline" onsubmit="return askConfirm(this,'shutdown','{{.Router.Session}}')">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm"><button class="btn">{{icon "power"}}Shutdown</button></form>
+</details>
   </div>
   <div class="card">
     <h3>{{icon "wallet"}} Pendapatan voucher</h3>
@@ -33,18 +47,5 @@
   </div>
 </div>
 
-<div class="grid3">
-  <div class="card info"><span class="ic">{{icon "clock"}}</span><div><b id="d-date">{{$s.Date}} {{$s.Time}}</b><div class="muted small">Uptime <span id="d-uptime">{{$s.Uptime}}</span></div></div></div>
-  <div class="card info"><span class="ic">{{icon "server"}}</span><div><b>{{$s.Board}}</b>{{with $s.Model}} <span class="muted small">{{.}}</span>{{end}}<div class="muted small">RouterOS {{$s.Version}}</div></div></div>
-  <div class="card info"><span class="ic">{{icon "cpu"}}</span><div><b>CPU <span id="d-cpu">{{$s.CPU}}</span>%</b><div class="muted small">RAM bebas <span id="d-mem">{{$s.FreeMem}}</span> · HDD bebas {{$s.FreeHDD}}</div></div></div>
-</div>
-
-<details class="card danger-zone"><summary>{{icon "power"}} Sistem router</summary>
-  <p class="muted small">Reboot/shutdown memutus semua pelanggan. Anda akan diminta mengetik nama session sebagai konfirmasi.</p>
-  <form method="post" action="{{$r}}/system/reboot" class="inline" onsubmit="return askConfirm(this,'reboot','{{.Router.Session}}')">
-    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm"><button class="btn danger">{{icon "refresh"}}Reboot</button></form>
-  <form method="post" action="{{$r}}/system/shutdown" class="inline" onsubmit="return askConfirm(this,'shutdown','{{.Router.Session}}')">
-    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm"><button class="btn">{{icon "power"}}Shutdown</button></form>
-</details>
 </div>
 {{end}}

@@ -11,9 +11,10 @@
   </form></details>
 <form method="post" action="{{$r}}/ppp/profiles/remove" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <div class="row"><button class="btn danger sm" onclick="return confirm('Hapus profile yang dicentang?')">Hapus yang dicentang</button></div>
+  <div class="row toolbar"><b class="count">{{len .Data}} profile</b><span class="selcount"></span><button class="btn sm danger" data-needsel disabled onclick="return confirm('Hapus profile yang dicentang?')">{{icon "trash"}}Hapus</button>
+    <input class="tfilter" placeholder="Cari…" oninput="filterTable(this)"></div>
   <div class="scroll"><table class="tbl"><thead><tr><th></th><th>Nama</th><th>Local Address</th><th>Remote Address</th><th>Rate Limit</th><th>Only One</th></tr></thead>
   <tbody>{{range .Data}}<tr><td>{{if not (truthy (index . "default"))}}<input type="checkbox" name="id" value="{{index . ".id"}}">{{end}}</td>
-  <td><b>{{index . "name"}}</b></td><td>{{index . "local-address"}}</td><td>{{index . "remote-address"}}</td><td>{{index . "rate-limit"}}</td><td>{{index . "only-one"}}</td></tr>{{end}}</tbody></table></div>
+  <td><b>{{index . "name"}}</b></td><td>{{index . "local-address"}}</td><td>{{index . "remote-address"}}</td><td>{{index . "rate-limit"}}</td><td>{{index . "only-one"}}</td></tr>{{else}}<tr><td colspan="20" class="empty">Kosong.</td></tr>{{end}}</tbody></table></div>
 </form>
 {{end}}

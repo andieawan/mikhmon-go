@@ -36,3 +36,13 @@ func TestNotFoundStyled(t *testing.T) {
 		t.Fatalf("404: %d %s", resp.StatusCode, b)
 	}
 }
+
+func TestNavRouterOnGlobalPages(t *testing.T) {
+	cl, base, _, done := setupApp(t, newFake())
+	defer done()
+	resp, _ := cl.Get(base + "/templates")
+	b, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(b), `href="/r/1/hotspot/users"`) {
+		t.Fatal("menu router tidak tampil di halaman Template")
+	}
+}

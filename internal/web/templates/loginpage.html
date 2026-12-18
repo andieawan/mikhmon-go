@@ -1,7 +1,7 @@
 {{define "content"}}{{$c := .Data}}{{$r := printf "/r/%d" .Router.ID}}
 <div class="cols">
 <div class="card">
-  <h2>Halaman Login Hotspot</h2>
+  <h3>{{icon "settings"}} Pengaturan</h3>
   <form method="post" action="{{$r}}/loginpage/save">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>Judul <input name="title" value="{{$c.Title}}" maxlength="40"></label>

@@ -581,7 +581,7 @@ func TestBatchCounts(t *testing.T) {
 	b, _ := io.ReadAll(resp.Body)
 	h := string(b)
 	if !strings.Contains(h, "vc-174-12.06.24-123 Rp1000 [5]") || !strings.Contains(h, "vc-828-01.29.25-hbdfgs Harian [2]") ||
-		strings.Index(h, "vc-828-01.29.25-hbdfgs Harian") > strings.Index(h, "vc-174-12.06.24-123 Rp1000") || !strings.Contains(h, "<b>2 user</b>") {
+		strings.Index(h, "vc-828-01.29.25-hbdfgs Harian") > strings.Index(h, "vc-174-12.06.24-123 Rp1000") || !strings.Contains(h, ">2 user</b>") {
 		t.Fatalf("daftar batch salah:\n%s", h)
 	}
 }

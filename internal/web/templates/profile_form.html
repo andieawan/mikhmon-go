@@ -1,6 +1,6 @@
 {{define "content"}}{{$d := .Data}}{{$i := $d.Item}}{{$m := $d.Meta}}{{$r := printf "/r/%d" .Router.ID}}
 <div class="card narrow wide">
-<h2>{{if $d.Edit}}Edit{{else}}Tambah{{end}} User Profile</h2>
+<h3>{{if $d.Edit}}Edit{{else}}Tambah{{end}} User Profile</h3>
 <form method="post" action="{{$r}}/hotspot/profiles/save">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   {{if $d.Edit}}<input type="hidden" name="orig" value="{{index $i "name"}}">{{end}}

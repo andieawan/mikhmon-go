@@ -66,7 +66,7 @@
 <div class="card">
   <div class="row"><b>Periode {{$d.Month}}</b>
     {{if $d.Cfg.AutoIsolate}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="check"><button class="btn sm">{{icon "refresh"}}Periksa isolir sekarang</button></form>{{end}}
-    <input class="tfilter" placeholder="filter…" oninput="filterTable(this)">
+    <input class="tfilter" placeholder="Cari…" oninput="filterTable(this)">
     {{if $d.ShowAll}}<a class="btn sm" href="{{$r}}/billing">Hanya yang online</a>{{else if $d.Offline}}<a class="btn sm" href="{{$r}}/billing?semua=1">Tampilkan offline ({{$d.Offline}})</a>{{end}}</div>
   <div class="scroll"><table class="tbl">
   <thead><tr><th>Pelanggan</th><th>Profile</th><th>Online</th><th>Biaya</th><th>Jatuh tempo</th><th>Status</th><th>Terakhir bayar</th><th></th></tr></thead>

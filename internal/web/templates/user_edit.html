@@ -1,6 +1,6 @@
 {{define "content"}}{{$d := .Data}}{{$u := $d.U}}{{$r := printf "/r/%d" .Router.ID}}
 <div class="card narrow wide">
-<h2>Edit User {{index $u "name"}}</h2>
+<h3>Edit User {{index $u "name"}}</h3>
 <p class="muted">Profile {{index $u "profile"}} · uptime {{index $u "uptime"}} · in {{bytes (index $u "bytes-in")}} / out {{bytes (index $u "bytes-out")}}{{with index $u "_exp"}} · <b>expired {{.}}</b>{{end}}</p>
 <form method="post" action="{{$r}}/hotspot/users/edit">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{index $u ".id"}}">
