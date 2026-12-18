@@ -1,0 +1,278 @@
+// Package ros menyediakan klien RouterOS yang seragam untuk API (8728),
+// API-SSL (8729) dan REST (HTTPS, khusus RouterOS v7).
+package ros
+
+import (
+	"bytes"
+	"crypto/tls"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/go-routeros/routeros/v3"
+)
+
+type Item = map[string]string
+
+// Client: path memakai gaya API, mis. "/ip/hotspot/user".
+type Client interface {
+	// Print membaca daftar item. filter = kesamaan field (mis. {"profile":"1jam"}).
+	Print(path string, filter map[string]string, props ...string) ([]Item, error)
+	Add(path string, attrs map[string]string) (string, error)
+	Set(path, id string, attrs map[string]string) error
+	Remove(path string, ids ...string) error
+	// Exec menjalankan perintah lain (mis. "/system/reboot", "/interface/monitor-traffic").
+	Exec(path string, attrs map[string]string) ([]Item, error)
+	Close() error
+}
+
+type Config struct {
+	Host, Username, Password, Type string // type: api | api-ssl | rest
+	Port                           int
+	InsecureTLS                    bool
+	Timeout                        time.Duration
+}
+
+func Dial(c Config) (Client, error) {
+	if c.Timeout == 0 {
+		c.Timeout = 10 * time.Second
+	}
+	switch c.Type {
+	case "rest":
+		if c.Port == 0 {
+			c.Port = 443
+		}
+		rc := &restClient{
+			base: fmt.Sprintf("https://%s/rest", net.JoinHostPort(c.Host, strconv.Itoa(c.Port))),
+			user: c.Username, pass: c.Password,
+			hc: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
+				TLSClientConfig: &tls.Config{InsecureSkipVerify: c.InsecureTLS}, // sertifikat self-signed umum di MikroTik
+			}},
+		}
+		if _, err := rc.Print("/system/identity", nil); err != nil {
+			return nil, err
+		}
+		return rc, nil
+	case "api-ssl":
+		if c.Port == 0 {
+			c.Port = 8729
+		}
+		cl, err := routeros.DialTLSTimeout(net.JoinHostPort(c.Host, strconv.Itoa(c.Port)), c.Username, c.Password,
+			&tls.Config{InsecureSkipVerify: c.InsecureTLS}, c.Timeout)
+		if err != nil {
+			return nil, err
+		}
+		return &apiClient{c: cl}, nil
+	default:
+		if c.Port == 0 {
+			c.Port = 8728
+		}
+		cl, err := routeros.DialTimeout(net.JoinHostPort(c.Host, strconv.Itoa(c.Port)), c.Username, c.Password, c.Timeout)
+		if err != nil {
+			return nil, err
+		}
+		return &apiClient{c: cl}, nil
+	}
+}
+
+// ---------------- API ----------------
+
+type apiClient struct{ c *routeros.Client }
+
+func (a *apiClient) Close() error { return a.c.Close() }
+
+func words(attrs map[string]string, prefix string) []string {
+	keys := make([]string, 0, len(attrs))
+	for k := range attrs {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, prefix+k+"="+attrs[k])
+	}
+	return out
+}
+
+func (a *apiClient) run(sentence []string) ([]Item, error) {
+	r, err := a.c.RunArgs(sentence)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Item, 0, len(r.Re))
+	for _, s := range r.Re {
+		out = append(out, s.Map)
+	}
+	if r.Done != nil && len(out) == 0 && r.Done.Map["ret"] != "" {
+		out = append(out, Item{"ret": r.Done.Map["ret"]})
+	}
+	return out, nil
+}
+
+func (a *apiClient) Print(path string, filter map[string]string, props ...string) ([]Item, error) {
+	s := []string{path + "/print"}
+	if len(props) > 0 {
+		s = append(s, "=.proplist="+strings.Join(props, ","))
+	}
+	s = append(s, words(filter, "?")...)
+	return a.run(s)
+}
+
+func (a *apiClient) Add(path string, attrs map[string]string) (string, error) {
+	r, err := a.run(append([]string{path + "/add"}, words(attrs, "=")...))
+	if err != nil {
+		return "", err
+	}
+	if len(r) > 0 {
+		return r[0]["ret"], nil
+	}
+	return "", nil
+}
+
+func (a *apiClient) Set(path, id string, attrs map[string]string) error {
+	_, err := a.run(append([]string{path + "/set", "=.id=" + id}, words(attrs, "=")...))
+	return err
+}
+
+func (a *apiClient) Remove(path string, ids ...string) error {
+	if len(ids) == 0 {
+		return nil
+	}
+	_, err := a.run([]string{path + "/remove", "=.id=" + strings.Join(ids, ",")})
+	return err
+}
+
+func (a *apiClient) Exec(path string, attrs map[string]string) ([]Item, error) {
+	return a.run(append([]string{path}, words(attrs, "=")...))
+}
+
+// ---------------- REST ----------------
+
+type restClient struct {
+	base, user, pass string
+	hc               *http.Client
+}
+
+func (r *restClient) Close() error { r.hc.CloseIdleConnections(); return nil }
+
+func (r *restClient) do(method, path string, body any) ([]byte, error) {
+	var rd io.Reader
+	if body != nil {
+		b, _ := json.Marshal(body)
+		rd = bytes.NewReader(b)
+	}
+	req, err := http.NewRequest(method, r.base+path, rd)
+	if err != nil {
+		return nil, err
+	}
+	req.SetBasicAuth(r.user, r.pass)
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	resp, err := r.hc.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
+	if resp.StatusCode >= 300 {
+		var e struct{ Message, Detail string }
+		json.Unmarshal(data, &e)
+		msg := strings.TrimSpace(e.Message + " " + e.Detail)
+		if msg == "" {
+			msg = resp.Status
+		}
+		return nil, fmt.Errorf("REST %s %s: %s", method, path, msg)
+	}
+	return data, nil
+}
+
+// decodeItems mengubah JSON REST (bisa objek/array, nilai bool/angka) menjadi []Item string.
+func decodeItems(data []byte) ([]Item, error) {
+	data = bytes.TrimSpace(data)
+	if len(data) == 0 {
+		return nil, nil
+	}
+	var raw []map[string]any
+	if data[0] == '{' {
+		var one map[string]any
+		if err := json.Unmarshal(data, &one); err != nil {
+			return nil, err
+		}
+		raw = []map[string]any{one}
+	} else if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, err
+	}
+	out := make([]Item, 0, len(raw))
+	for _, m := range raw {
+		it := Item{}
+		for k, v := range m {
+			it[k] = fmt.Sprint(v)
+		}
+		out = append(out, it)
+	}
+	return out, nil
+}
+
+func (r *restClient) Print(path string, filter map[string]string, props ...string) ([]Item, error) {
+	q := url.Values{}
+	for k, v := range filter {
+		q.Set(k, v)
+	}
+	if len(props) > 0 {
+		q.Set(".proplist", strings.Join(props, ","))
+	}
+	p := path
+	if len(q) > 0 {
+		p += "?" + q.Encode()
+	}
+	data, err := r.do(http.MethodGet, p, nil)
+	if err != nil {
+		return nil, err
+	}
+	return decodeItems(data)
+}
+
+func (r *restClient) Add(path string, attrs map[string]string) (string, error) {
+	data, err := r.do(http.MethodPut, path, attrs)
+	if err != nil {
+		return "", err
+	}
+	items, _ := decodeItems(data)
+	if len(items) > 0 {
+		return items[0][".id"], nil
+	}
+	return "", nil
+}
+
+func (r *restClient) Set(path, id string, attrs map[string]string) error {
+	_, err := r.do(http.MethodPatch, path+"/"+url.PathEscape(id), attrs)
+	return err
+}
+
+func (r *restClient) Remove(path string, ids ...string) error {
+	for _, id := range ids {
+		if _, err := r.do(http.MethodDelete, path+"/"+url.PathEscape(id), nil); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (r *restClient) Exec(path string, attrs map[string]string) ([]Item, error) {
+	if attrs == nil {
+		attrs = map[string]string{}
+	}
+	data, err := r.do(http.MethodPost, path, attrs)
+	if err != nil {
+		return nil, err
+	}
+	return decodeItems(data)
+}

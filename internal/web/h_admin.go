@@ -1,0 +1,255 @@
+package web
+
+import (
+	"fmt"
+	"net/http"
+	"regexp"
+	"strconv"
+	"strings"
+	"time"
+
+	"mikhmon-go/internal/store"
+)
+
+var reSession = regexp.MustCompile(`^[A-Za-z0-9._-]{1,40}$`)
+
+// ---------- setup & login ----------
+
+func (s *Server) setupForm(w http.ResponseWriter, r *http.Request) {
+	if s.st.HasAdmin() {
+		redirect(w, r, "/login")
+		return
+	}
+	s.render(w, r, "setup", &Page{Title: "Setup Awal"})
+}
+
+func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
+	if s.st.HasAdmin() {
+		redirect(w, r, "/login")
+		return
+	}
+	r.ParseForm()
+	u, p, p2 := strings.TrimSpace(r.FormValue("username")), r.FormValue("password"), r.FormValue("password2")
+	msg := ""
+	switch {
+	case !reSession.MatchString(u):
+		msg = "Username 1–40 karakter (huruf, angka, . _ -)."
+	case len(p) < 8:
+		msg = "Password minimal 8 karakter."
+	case p != p2:
+		msg = "Konfirmasi password tidak sama."
+	}
+	if msg != "" {
+		s.render(w, r, "setup", &Page{Title: "Setup Awal", Flash: msg})
+		return
+	}
+	if err := s.st.CreateAdmin(u, p); err != nil {
+		s.render(w, r, "setup", &Page{Title: "Setup Awal", Flash: err.Error()})
+		return
+	}
+	id, _ := s.st.CheckAdmin(u, p)
+	s.newSession(w, r, id)
+	redirect(w, r, "/routers/new")
+}
+
+func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
+	if !s.st.HasAdmin() {
+		redirect(w, r, "/setup")
+		return
+	}
+	s.render(w, r, "login", &Page{Title: "Login"})
+}
+
+func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
+	ip := clientIP(r)
+	s.mu.Lock()
+	f := s.fails[ip]
+	if f != nil && time.Now().Before(f.until) {
+		wait := time.Until(f.until).Round(time.Second)
+		s.mu.Unlock()
+		s.render(w, r, "login", &Page{Title: "Login", Flash: fmt.Sprintf("Terlalu banyak percobaan. Coba lagi dalam %s.", wait)})
+		return
+	}
+	s.mu.Unlock()
+	r.ParseForm()
+	id, ok := s.st.CheckAdmin(strings.TrimSpace(r.FormValue("username")), r.FormValue("password"))
+	if !ok {
+		s.mu.Lock()
+		if f == nil {
+			f = &failInfo{}
+			s.fails[ip] = f
+		}
+		f.n++
+		if f.n >= 5 {
+			f.until = time.Now().Add(5 * time.Minute)
+			f.n = 0
+		}
+		s.mu.Unlock()
+		s.render(w, r, "login", &Page{Title: "Login", Flash: "Username atau password salah."})
+		return
+	}
+	s.mu.Lock()
+	delete(s.fails, ip)
+	s.mu.Unlock()
+	s.newSession(w, r, id)
+	redirect(w, r, "/")
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if tok, _ := s.getSession(r); tok != "" {
+		s.mu.Lock()
+		delete(s.sessions, tok)
+		s.mu.Unlock()
+	}
+	http.SetCookie(w, &http.Cookie{Name: "mgsess", Value: "", Path: "/", MaxAge: -1})
+	redirect(w, r, "/login")
+}
+
+func (s *Server) home(w http.ResponseWriter, r *http.Request) {
+	rs, err := s.st.Routers()
+	if err != nil {
+		s.errorPage(w, r, nil, err)
+		return
+	}
+	if len(rs) == 0 {
+		redirect(w, r, "/routers/new")
+		return
+	}
+	s.render(w, r, "routers", &Page{Title: "Daftar Router", Routers: rs, Active: "routers"})
+}
+
+func (s *Server) accountForm(w http.ResponseWriter, r *http.Request) {
+	s.render(w, r, "account", &Page{Title: "Akun Admin", Active: "account"})
+}
+
+func (s *Server) accountSave(w http.ResponseWriter, r *http.Request) {
+	_, ss := s.getSession(r)
+	name := s.st.AdminName(ss.AdminID)
+	if _, ok := s.st.CheckAdmin(name, r.FormValue("old")); !ok {
+		s.render(w, r, "account", &Page{Title: "Akun Admin", Flash: "Password lama salah."})
+		return
+	}
+	p := r.FormValue("password")
+	if len(p) < 8 || p != r.FormValue("password2") {
+		s.render(w, r, "account", &Page{Title: "Akun Admin", Flash: "Password baru minimal 8 karakter dan konfirmasi harus sama."})
+		return
+	}
+	if err := s.st.SetAdminPassword(ss.AdminID, p); err != nil {
+		s.errorPage(w, r, nil, err)
+		return
+	}
+	s.flash(r, "Password berhasil diganti.")
+	redirect(w, r, "/")
+}
+
+// ---------- router (session) ----------
+
+func (s *Server) routerForm(w http.ResponseWriter, r *http.Request) {
+	rt := &store.Router{ConnType: "api", Port: 8728, Currency: "Rp", Reload: 10, Iface: "ether1", IdleTimeout: 10, InsecureTLS: true}
+	if id := r.PathValue("id"); id != "" {
+		n, _ := strconv.ParseInt(id, 10, 64)
+		var err error
+		if rt, err = s.st.Router(n); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		rt.Password = "" // tidak ditampilkan; kosong = tidak diubah
+	}
+	s.render(w, r, "router_form", &Page{Title: "Pengaturan Router", Data: rt, Active: "routers"})
+}
+
+func routerFromForm(r *http.Request) *store.Router {
+	atoi := func(k string, def int) int {
+		if n, err := strconv.Atoi(strings.TrimSpace(r.FormValue(k))); err == nil {
+			return n
+		}
+		return def
+	}
+	rt := &store.Router{
+		Session:     strings.TrimSpace(r.FormValue("session")),
+		Host:        strings.TrimSpace(r.FormValue("host")),
+		ConnType:    r.FormValue("conn_type"),
+		Username:    strings.TrimSpace(r.FormValue("username")),
+		Password:    r.FormValue("password"),
+		HotspotName: strings.TrimSpace(r.FormValue("hotspot_name")),
+		DNSName:     strings.TrimSpace(r.FormValue("dns_name")),
+		Currency:    strings.TrimSpace(r.FormValue("currency")),
+		Reload:      atoi("reload", 10),
+		Iface:       strings.TrimSpace(r.FormValue("iface")),
+		IdleTimeout: atoi("idle_timeout", 10),
+		LiveReport:  r.FormValue("live_report") == "on",
+		InsecureTLS: r.FormValue("insecure_tls") == "on",
+	}
+	switch rt.ConnType {
+	case "api-ssl", "rest":
+	default:
+		rt.ConnType = "api"
+	}
+	def := map[string]int{"api": 8728, "api-ssl": 8729, "rest": 443}[rt.ConnType]
+	rt.Port = atoi("port", def)
+	if rt.Reload < 5 {
+		rt.Reload = 5
+	}
+	rt.ID, _ = strconv.ParseInt(r.FormValue("id"), 10, 64)
+	return rt
+}
+
+func (s *Server) routerSave(w http.ResponseWriter, r *http.Request) {
+	rt := routerFromForm(r)
+	fail := func(msg string) {
+		rt.Password = ""
+		s.render(w, r, "router_form", &Page{Title: "Pengaturan Router", Data: rt, Flash: msg, Active: "routers"})
+	}
+	if !reSession.MatchString(rt.Session) {
+		fail("Nama session 1–40 karakter (huruf, angka, . _ -).")
+		return
+	}
+	if rt.Host == "" || rt.Username == "" {
+		fail("IP/host dan username router wajib diisi.")
+		return
+	}
+	if rt.ID != 0 && rt.Password == "" {
+		old, err := s.st.Router(rt.ID)
+		if err != nil {
+			fail("Router tidak ditemukan.")
+			return
+		}
+		rt.Password = old.Password
+	}
+	if err := s.st.SaveRouter(rt); err != nil {
+		fail("Gagal menyimpan: " + err.Error())
+		return
+	}
+	s.flash(r, "Router "+rt.Session+" tersimpan.")
+	redirect(w, r, fmt.Sprintf("/r/%d/", rt.ID))
+}
+
+// routerTest: dipanggil via fetch dari form, membalas teks singkat.
+func (s *Server) routerTest(w http.ResponseWriter, r *http.Request) {
+	rt := routerFromForm(r)
+	if rt.ID != 0 && rt.Password == "" {
+		if old, err := s.st.Router(rt.ID); err == nil {
+			rt.Password = old.Password
+		}
+	}
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	c, err := dial(rt)
+	if err != nil {
+		fmt.Fprintf(w, "❌ Gagal: %v", err)
+		return
+	}
+	defer c.Close()
+	res, err := c.Print("/system/resource", nil, "board-name", "version")
+	if err != nil || len(res) == 0 {
+		fmt.Fprintf(w, "⚠️ Terhubung, tapi gagal membaca resource: %v", err)
+		return
+	}
+	fmt.Fprintf(w, "✅ Terhubung: %s — RouterOS %s", res[0]["board-name"], res[0]["version"])
+}
+
+func (s *Server) routerDelete(w http.ResponseWriter, r *http.Request) {
+	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	s.st.DeleteRouter(id)
+	s.flash(r, "Router dihapus dari aplikasi (data di router tidak diubah).")
+	redirect(w, r, "/")
+}

@@ -1,0 +1,19 @@
+{{define "content"}}{{$r := printf "/r/%d" .Router.ID}}
+<details class="card"><summary><b>➕ Tambah PPP Profile</b></summary>
+  <form method="post" action="{{$r}}/ppp/profiles/save" class="cols">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <div><label>Nama <input name="name" required></label>
+    <label>Local Address <input name="local-address"></label>
+    <label>Remote Address (pool/IP) <input name="remote-address"></label></div>
+    <div><label>Rate Limit <input name="rate-limit" placeholder="mis. 5M/10M"></label>
+    <label>Only One <select name="only-one"><option value="default">default</option><option value="yes">yes</option><option value="no">no</option></select></label>
+    <button class="btn primary">Simpan</button></div>
+  </form></details>
+<form method="post" action="{{$r}}/ppp/profiles/remove" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <div class="row"><button class="btn danger sm" onclick="return confirm('Hapus profile yang dicentang?')">Hapus yang dicentang</button></div>
+  <div class="scroll"><table class="tbl"><thead><tr><th></th><th>Nama</th><th>Local Address</th><th>Remote Address</th><th>Rate Limit</th><th>Only One</th></tr></thead>
+  <tbody>{{range .Data}}<tr><td>{{if not (truthy (index . "default"))}}<input type="checkbox" name="id" value="{{index . ".id"}}">{{end}}</td>
+  <td><b>{{index . "name"}}</b></td><td>{{index . "local-address"}}</td><td>{{index . "remote-address"}}</td><td>{{index . "rate-limit"}}</td><td>{{index . "only-one"}}</td></tr>{{end}}</tbody></table></div>
+</form>
+{{end}}

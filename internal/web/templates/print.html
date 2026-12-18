@@ -1,0 +1,16 @@
+{{define "content"}}{{$d := .Data}}{{$rt := .Router}}
+<div class="noprint bar"><button class="btn primary" onclick="print()">🖨️ Cetak</button> <span class="muted">{{len $d.V}} voucher</span></div>
+<div class="vgrid {{if $d.Small}}small{{end}}">
+{{range $d.V}}
+  <div class="voucher">
+    <div class="vh">{{if $rt.HotspotName}}{{$rt.HotspotName}}{{else}}{{$rt.Session}}{{end}}{{with .Price}}<span>{{.}}</span>{{end}}</div>
+    {{if .UserEqPass}}
+      <div class="vcode">{{.User}}</div><div class="vl">Kode Voucher</div>
+    {{else}}
+      <div class="vup"><div>User<br><b>{{.User}}</b></div><div>Pass<br><b>{{.Pass}}</b></div></div>
+    {{end}}
+    <div class="vf">{{.Profile}}{{with .Validity}} · {{.}}{{end}}{{with .TimeLimit}} · {{.}}{{end}}{{with $rt.DNSName}}<br>Login: http://{{.}}{{end}}</div>
+  </div>
+{{end}}
+</div>
+{{end}}

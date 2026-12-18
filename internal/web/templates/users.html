@@ -1,0 +1,50 @@
+{{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}
+<div class="card">
+  <form method="get" class="filters">
+    <select name="profile" onchange="this.form.submit()">
+      <option value="all">Semua profile</option>
+      {{range $d.Profiles}}<option {{if eq . $d.Profile}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <select name="comment" onchange="this.form.submit()">
+      <option value="">Semua batch/comment</option>
+      {{range $d.Batches}}<option {{if eq . $d.Comment}}selected{{end}}>{{.}}</option>{{end}}
+    </select>
+    <input name="q" value="{{$d.Q}}" placeholder="cari user / comment / MAC">
+    <button class="btn">Cari</button>
+    <a class="btn primary" href="{{$r}}/hotspot/users/add">➕ Tambah</a>
+    <a class="btn" href="{{$r}}/hotspot/generate">🎟️ Generate</a>
+    {{with $d.Comment}}<a class="btn" target="_blank" href="{{$r}}/hotspot/print?comment={{.}}">🖨️ Cetak batch</a>
+    <a class="btn" target="_blank" href="{{$r}}/hotspot/print?comment={{.}}&tpl=small">🖨️ Cetak kecil</a>{{end}}
+  </form>
+</div>
+<form method="post" action="{{$r}}/hotspot/users/action" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <input type="hidden" name="back" value="{{$r}}/hotspot/users?profile={{$d.Profile}}&comment={{$d.Comment}}&q={{$d.Q}}">
+  <input type="hidden" name="comment" value="{{$d.Comment}}">
+  <div class="row">
+    <b>{{len $d.Users}} user</b>
+    <select name="act">
+      <option value="">— aksi untuk yang dicentang —</option>
+      <option value="enable">Enable</option><option value="disable">Disable</option>
+      <option value="reset">Reset counter</option><option value="remove">Hapus</option>
+      {{if $d.Comment}}<option value="remove-comment">Hapus SEMUA user batch ini</option>{{end}}
+    </select>
+    <button class="btn" onclick="return confirmAct(this.form)">Jalankan</button>
+  </div>
+  <div class="scroll"><table class="tbl">
+    <thead><tr><th><input type="checkbox" onclick="checkAll(this)"></th><th>Username</th><th>Password</th><th>Profile</th><th>MAC</th><th>Uptime</th><th>Bytes In/Out</th><th>Limit</th><th>Comment</th><th></th></tr></thead>
+    <tbody>
+    {{range $d.Users}}
+    <tr class="{{if truthy (index . "disabled")}}dis{{end}}">
+      <td><input type="checkbox" name="id" value="{{index . ".id"}}"></td>
+      <td><b>{{index . "name"}}</b></td><td>{{index . "password"}}</td><td>{{index . "profile"}}</td>
+      <td>{{index . "mac-address"}}</td><td>{{index . "uptime"}}</td>
+      <td>{{bytes (index . "bytes-in")}} / {{bytes (index . "bytes-out")}}</td>
+      <td>{{index . "limit-uptime"}} {{bytes (index . "limit-bytes-total")}}</td>
+      <td>{{index . "comment"}}</td>
+      <td><a target="_blank" href="{{$r}}/hotspot/print?user={{index . "name"}}">🖨️</a></td>
+    </tr>
+    {{else}}<tr><td colspan="10" class="muted">Tidak ada user.</td></tr>{{end}}
+    </tbody></table></div>
+</form>
+{{end}}

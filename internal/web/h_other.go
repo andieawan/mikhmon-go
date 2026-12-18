@@ -1,0 +1,333 @@
+package web
+
+import (
+	"encoding/csv"
+	"fmt"
+	"net/http"
+	"sort"
+	"strings"
+	"time"
+
+	"mikhmon-go/internal/ros"
+	"mikhmon-go/internal/store"
+)
+
+// ---------- PPP ----------
+
+func (s *Server) pppSecrets(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	list, err := c.Print("/ppp/secret", nil)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	profs, _ := c.Print("/ppp/profile", nil, "name")
+	var edit ros.Item
+	if n := r.URL.Query().Get("edit"); n != "" {
+		for _, it := range list {
+			if it["name"] == n {
+				edit = it
+			}
+		}
+	}
+	s.render(w, r, "ppp_secrets", &Page{Title: "PPP Secrets", Router: rt, Active: "ppp-secrets",
+		Data: map[string]any{"Rows": list, "Profiles": profs, "Edit": edit}})
+}
+
+func (s *Server) pppSecretSave(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	a := map[string]string{
+		"name":    strings.TrimSpace(r.FormValue("name")),
+		"service": r.FormValue("service"),
+		"profile": r.FormValue("profile"),
+		"comment": strings.TrimSpace(r.FormValue("comment")),
+	}
+	if p := r.FormValue("password"); p != "" || r.FormValue("id") == "" {
+		a["password"] = p
+	}
+	for _, k := range []string{"local-address", "remote-address"} {
+		if v := strings.TrimSpace(r.FormValue(k)); v != "" {
+			a[k] = v
+		}
+	}
+	if a["service"] == "" {
+		a["service"] = "any"
+	}
+	var err error
+	if id := r.FormValue("id"); id != "" {
+		err = c.Set("/ppp/secret", id, a)
+	} else {
+		_, err = c.Add("/ppp/secret", a)
+	}
+	if err != nil {
+		s.flash(r, "Gagal menyimpan secret: "+err.Error())
+	} else {
+		s.flash(r, "Secret "+a["name"]+" tersimpan.")
+	}
+	redirect(w, r, rpath(rt, "/ppp/secrets"))
+}
+
+func (s *Server) pppSecretAction(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	ids := r.Form["id"]
+	var err error
+	switch r.FormValue("act") {
+	case "remove":
+		err = c.Remove("/ppp/secret", ids...)
+	case "enable", "disable":
+		v := map[string]string{"enable": "no", "disable": "yes"}[r.FormValue("act")]
+		for _, id := range ids {
+			if err = c.Set("/ppp/secret", id, map[string]string{"disabled": v}); err != nil {
+				break
+			}
+		}
+	}
+	if err != nil {
+		s.flash(r, "Gagal: "+err.Error())
+	}
+	redirect(w, r, rpath(rt, "/ppp/secrets"))
+}
+
+func (s *Server) pppProfiles(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	list, err := c.Print("/ppp/profile", nil)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	s.render(w, r, "ppp_profiles", &Page{Title: "PPP Profiles", Router: rt, Active: "ppp-profiles", Data: list})
+}
+
+func (s *Server) pppProfileSave(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	a := map[string]string{"name": strings.TrimSpace(r.FormValue("name"))}
+	for _, k := range []string{"local-address", "remote-address", "rate-limit", "only-one"} {
+		if v := strings.TrimSpace(r.FormValue(k)); v != "" {
+			a[k] = v
+		}
+	}
+	var err error
+	if id := r.FormValue("id"); id != "" {
+		err = c.Set("/ppp/profile", id, a)
+	} else {
+		_, err = c.Add("/ppp/profile", a)
+	}
+	if err != nil {
+		s.flash(r, "Gagal: "+err.Error())
+	}
+	redirect(w, r, rpath(rt, "/ppp/profiles"))
+}
+
+func (s *Server) pppProfileRemove(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	if err := c.Remove("/ppp/profile", r.Form["id"]...); err != nil {
+		s.flash(r, "Gagal: "+err.Error())
+	}
+	redirect(w, r, rpath(rt, "/ppp/profiles"))
+}
+
+var pppActiveDef = tableDef{"PPP Active", "/ppp/active", []string{"name", "service", "caller-id", "address", "uptime", "encoding"},
+	[]string{"Name", "Service", "Caller ID", "Address", "Uptime", "Encoding"}, true, nil}
+
+func (s *Server) pppActive(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	rows, err := c.Print("/ppp/active", nil)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	s.render(w, r, "table", &Page{Title: "PPP Active", Router: rt, Active: "ppp-active",
+		Data: tableData{Def: pppActiveDef, Rows: rows, RemoveURL: rpath(rt, "/ppp/active/remove")}})
+}
+
+func (s *Server) pppActiveRemove(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	if err := c.Remove("/ppp/active", r.Form["id"]...); err != nil {
+		s.flash(r, "Gagal: "+err.Error())
+	}
+	redirect(w, r, rpath(rt, "/ppp/active"))
+}
+
+func (s *Server) pppInactive(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	secrets, err := c.Print("/ppp/secret", nil)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	active := map[string]bool{}
+	if act, err := c.Print("/ppp/active", nil, "name"); err == nil {
+		for _, a := range act {
+			active[a["name"]] = true
+		}
+	}
+	var rows []ros.Item
+	for _, sct := range secrets {
+		if !active[sct["name"]] {
+			rows = append(rows, sct)
+		}
+	}
+	def := tableDef{"PPP Inactive", "/ppp/secret", []string{"name", "service", "profile", "last-logged-out", "last-caller-id", "disabled", "comment"},
+		[]string{"Name", "Service", "Profile", "Terakhir Logout", "Caller ID Terakhir", "Disabled", "Comment"}, false, nil}
+	s.render(w, r, "table", &Page{Title: "PPP Inactive", Router: rt, Active: "ppp-inactive", Data: tableData{Def: def, Rows: rows}})
+}
+
+// ---------- laporan penjualan ----------
+
+func (s *Server) sales(c ros.Client, month string, day string) ([]ros.Sale, error) {
+	list, err := c.Print("/system/script", map[string]string{"owner": month}, ".id", "name", "comment", "source")
+	if err != nil {
+		return nil, err
+	}
+	var out []ros.Sale
+	for _, it := range list {
+		if it["comment"] != "mikhmon" {
+			continue
+		}
+		sl, ok := ros.ParseSale(it[".id"], it["name"])
+		if !ok {
+			continue
+		}
+		if day != "" && it["source"] != day && sl.When.Format("2006-01-02") != day {
+			continue
+		}
+		out = append(out, sl)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].When.After(out[j].When) })
+	return out, nil
+}
+
+func reportMonth(r *http.Request, c ros.Client) string {
+	if m := r.URL.Query().Get("month"); len(m) == 7 {
+		return strings.ToLower(m)
+	}
+	return ros.MonthOwner(routerNow(c))
+}
+
+func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	month := reportMonth(r, c)
+	day := r.URL.Query().Get("day")
+	list, err := s.sales(c, month, day)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	var total float64
+	byProfile := map[string]float64{}
+	for _, sl := range list {
+		total += sl.Price
+		byProfile[sl.Profile] += sl.Price
+	}
+	now := routerNow(c)
+	var months []string
+	for i := 0; i < 12; i++ {
+		months = append(months, ros.MonthOwner(now.AddDate(0, -i, 0)))
+	}
+	s.render(w, r, "report", &Page{Title: "Laporan Penjualan", Router: rt, Active: "report", Data: map[string]any{
+		"Sales": list, "Total": total, "Month": month, "Months": months, "Day": day, "ByProfile": byProfile,
+	}})
+}
+
+func (s *Server) reportCSV(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	month := reportMonth(r, c)
+	list, err := s.sales(c, month, r.URL.Query().Get("day"))
+	if err != nil {
+		http.Error(w, err.Error(), 502)
+		return
+	}
+	w.Header().Set("Content-Type", "text/csv")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="report-%s-%s.csv"`, rt.Session, month))
+	cw := csv.NewWriter(w)
+	cw.Write([]string{"Tanggal", "Jam", "Username", "Harga", "IP", "MAC", "Validity", "Profile", "Comment"})
+	for _, sl := range list {
+		cw.Write([]string{sl.Date, sl.Time, sl.User, fmt.Sprintf("%.0f", sl.Price), sl.IP, sl.MAC, sl.Validity, sl.Profile, sl.Comment})
+	}
+	cw.Flush()
+}
+
+func (s *Server) reportRemove(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	if err := c.Remove("/system/script", r.Form["id"]...); err != nil {
+		s.flash(r, "Gagal: "+err.Error())
+	}
+	redirect(w, r, rpath(rt, "/report?month="+r.FormValue("month")))
+}
+
+// ---------- log, DHCP, traffic, scheduler, power ----------
+
+func (s *Server) logPage(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	all, err := c.Print("/log", nil, "time", "topics", "message")
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	topic := r.URL.Query().Get("topic")
+	if topic == "" {
+		topic = "hotspot"
+	}
+	var rows []ros.Item
+	for i := len(all) - 1; i >= 0; i-- {
+		if topic == "all" || strings.Contains(all[i]["topics"], topic) {
+			rows = append(rows, all[i])
+		}
+	}
+	def := tableDef{"Log " + topic, "/log", []string{"time", "topics", "message"}, []string{"Waktu", "Topik", "Pesan"}, false, nil}
+	s.render(w, r, "table", &Page{Title: "Log", Router: rt, Active: "log", Data: tableData{Def: def, Rows: rows}})
+}
+
+func (s *Server) dhcpLeases(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	rows, err := c.Print("/ip/dhcp-server/lease", nil)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	def := tableDef{"DHCP Leases", "/ip/dhcp-server/lease", []string{"address", "mac-address", "host-name", "server", "status", "expires-after", "comment"},
+		[]string{"Address", "MAC", "Host Name", "Server", "Status", "Expires", "Comment"}, false, nil}
+	s.render(w, r, "table", &Page{Title: "DHCP Leases", Router: rt, Active: "dhcp", Data: tableData{Def: def, Rows: rows}})
+}
+
+func (s *Server) traffic(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	ifs, err := c.Print("/interface", nil, "name")
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	s.render(w, r, "traffic", &Page{Title: "Traffic Monitor", Router: rt, Active: "traffic", Data: ifs})
+}
+
+func (s *Server) scheduler(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	rows, err := c.Print("/system/scheduler", nil)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	s.render(w, r, "scheduler", &Page{Title: "Scheduler", Router: rt, Active: "scheduler", Data: rows})
+}
+
+func (s *Server) schedulerAction(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	ids := r.Form["id"]
+	var err error
+	switch r.FormValue("act") {
+	case "remove":
+		err = c.Remove("/system/scheduler", ids...)
+	case "enable", "disable":
+		v := map[string]string{"enable": "no", "disable": "yes"}[r.FormValue("act")]
+		for _, id := range ids {
+			if err = c.Set("/system/scheduler", id, map[string]string{"disabled": v}); err != nil {
+				break
+			}
+		}
+	}
+	if err != nil {
+		s.flash(r, "Gagal: "+err.Error())
+	}
+	redirect(w, r, rpath(rt, "/system/scheduler"))
+}
+
+func (s *Server) systemPower(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	op := r.PathValue("op")
+	if op != "reboot" && op != "shutdown" {
+		http.NotFound(w, r)
+		return
+	}
+	if r.FormValue("confirm") != rt.Session {
+		s.flash(r, "Konfirmasi salah: ketik nama session router untuk "+op+".")
+		redirect(w, r, rpath(rt, "/"))
+		return
+	}
+	// koneksi bisa langsung putus saat router reboot — abaikan galat.
+	go c.Exec("/system/"+op, nil)
+	time.Sleep(1 * time.Second)
+	s.flash(r, "Perintah "+op+" dikirim ke "+rt.Session+".")
+	redirect(w, r, "/")
+}

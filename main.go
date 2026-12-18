@@ -1,0 +1,63 @@
+// Mikhmon-Go — panel manajemen Hotspot & PPP MikroTik (RouterOS v6/v7).
+// Penulisan ulang Mikhmon v3 (Laksamadi Guko) dalam Go. Lisensi GPL-2.0-or-later.
+package main
+
+import (
+	"context"
+	"flag"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"mikhmon-go/internal/store"
+	"mikhmon-go/internal/web"
+)
+
+func env(k, def string) string {
+	if v := os.Getenv(k); v != "" {
+		return v
+	}
+	return def
+}
+
+func main() {
+	addr := flag.String("addr", env("MG_ADDR", ":8080"), "alamat listen")
+	data := flag.String("data", env("MG_DATA", "./data"), "folder data (SQLite & kunci)")
+	reset := flag.String("reset-password", "", "reset password admin: -reset-password username:passwordbaru")
+	flag.Parse()
+
+	st, err := store.Open(*data)
+	if err != nil {
+		log.Fatalf("buka data: %v", err)
+	}
+	defer st.Close()
+
+	if *reset != "" {
+		if err := st.ResetPassword(*reset); err != nil {
+			log.Fatal(err)
+		}
+		log.Println("password admin berhasil direset")
+		return
+	}
+
+	srv, err := web.New(st)
+	if err != nil {
+		log.Fatal(err)
+	}
+	hs := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 5 * time.Minute}
+	go func() {
+		log.Printf("Mikhmon-Go v%s berjalan di %s (data: %s)", web.Version, *addr, *data)
+		if err := hs.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+			log.Fatal(err)
+		}
+	}()
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGINT, syscall.SIGTERM)
+	<-sig
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	hs.Shutdown(ctx)
+}

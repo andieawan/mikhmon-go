@@ -1,0 +1,38 @@
+{{define "content"}}{{$r := .Data}}
+<div class="card">
+  <h2>{{if $r.ID}}Edit Router {{$r.Session}}{{else}}Tambah Router{{end}}</h2>
+  <form method="post" action="/routers/save" id="rform">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$r.ID}}">
+    <div class="cols">
+      <fieldset><legend>Koneksi MikroTik</legend>
+        <label>Nama Session <input name="session" value="{{$r.Session}}" required pattern="[A-Za-z0-9._-]{1,40}" placeholder="mis. hotspot-sekolah"></label>
+        <label>Jenis Koneksi
+          <select name="conn_type" id="ctype">
+            <option value="api" {{if eq $r.ConnType "api"}}selected{{end}}>API (8728)</option>
+            <option value="api-ssl" {{if eq $r.ConnType "api-ssl"}}selected{{end}}>API-SSL (8729)</option>
+            <option value="rest" {{if eq $r.ConnType "rest"}}selected{{end}}>REST HTTPS (ROS v7)</option>
+          </select></label>
+        <label>IP / Host <input name="host" value="{{$r.Host}}" required placeholder="192.168.88.1"></label>
+        <label>Port <input name="port" id="port" type="number" value="{{$r.Port}}"></label>
+        <label>Username <input name="username" value="{{$r.Username}}" required autocomplete="off"></label>
+        <label>Password <input type="password" name="password" autocomplete="new-password" {{if not $r.ID}}required{{end}} placeholder="{{if $r.ID}}kosongkan jika tidak diubah{{end}}"></label>
+        <label class="chk"><input type="checkbox" name="insecure_tls" {{if $r.InsecureTLS}}checked{{end}}> Terima sertifikat self-signed (API-SSL/REST)</label>
+      </fieldset>
+      <fieldset><legend>Hotspot & Tampilan</legend>
+        <label>Hotspot Name <input name="hotspot_name" value="{{$r.HotspotName}}" placeholder="Nama di voucher"></label>
+        <label>DNS Name <input name="dns_name" value="{{$r.DNSName}}" placeholder="hotspot.net"></label>
+        <label>Mata Uang <input name="currency" value="{{$r.Currency}}"></label>
+        <label>Auto Reload Dashboard (detik) <input name="reload" type="number" min="5" value="{{$r.Reload}}"></label>
+        <label>Interface Traffic <input name="iface" value="{{$r.Iface}}"></label>
+        <label>Idle Timeout (menit) <input name="idle_timeout" type="number" value="{{$r.IdleTimeout}}"></label>
+        <label class="chk"><input type="checkbox" name="live_report" {{if $r.LiveReport}}checked{{end}}> Live report</label>
+      </fieldset>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" id="btntest">🔌 Tes Koneksi</button>
+      <button class="btn primary">💾 Simpan</button>
+      <span id="testres" class="muted"></span>
+    </div>
+  </form>
+</div>
+{{end}}

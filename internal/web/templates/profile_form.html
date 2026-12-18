@@ -1,0 +1,30 @@
+{{define "content"}}{{$d := .Data}}{{$i := $d.Item}}{{$m := $d.Meta}}{{$r := printf "/r/%d" .Router.ID}}
+<div class="card narrow wide">
+<h2>{{if $d.Edit}}Edit{{else}}Tambah{{end}} User Profile</h2>
+<form method="post" action="{{$r}}/hotspot/profiles/save">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  {{if $d.Edit}}<input type="hidden" name="orig" value="{{index $i "name"}}">{{end}}
+  <div class="cols"><div>
+  <label>Nama <input name="name" value="{{index $i "name"}}" required></label>
+  <label>Address Pool <select name="pool"><option value="none">none</option>{{range $d.Pools}}<option {{if eq (index . "name") (index $i "address-pool")}}selected{{end}}>{{index . "name"}}</option>{{end}}</select></label>
+  <label>Shared Users <input name="shared" value="{{index $i "shared-users"}}"></label>
+  <label>Rate Limit [up/down] <input name="ratelimit" value="{{index $i "rate-limit"}}" placeholder="mis. 1M/2M"></label>
+  <label>Parent Queue <select name="parent"><option value="none">none</option>{{range $d.Queues}}<option {{if eq (index . "name") (index $i "parent-queue")}}selected{{end}}>{{index . "name"}}</option>{{end}}</select></label>
+  </div><div>
+  <label>Mode Expired <select name="expmode">
+    <option value="0" {{if eq $m.ExpMode "0"}}selected{{end}}>Tanpa expired</option>
+    <option value="rem" {{if eq $m.ExpMode "rem"}}selected{{end}}>Remove</option>
+    <option value="ntf" {{if eq $m.ExpMode "ntf"}}selected{{end}}>Notice</option>
+    <option value="remc" {{if eq $m.ExpMode "remc"}}selected{{end}}>Remove & Record</option>
+    <option value="ntfc" {{if eq $m.ExpMode "ntfc"}}selected{{end}}>Notice & Record</option></select></label>
+  <label>Validity <input name="validity" value="{{$m.Validity}}" placeholder="mis. 8h, 1d, 30d"></label>
+  <label>Harga <input name="price" type="number" min="0" value="{{$m.Price}}"></label>
+  <label>Harga Jual <input name="sprice" type="number" min="0" value="{{$m.SellPrice}}"></label>
+  <label>Lock User (kunci ke MAC pertama) <select name="lock">
+    <option {{if eq $m.Lock "Disable"}}selected{{end}}>Disable</option><option {{if eq $m.Lock "Enable"}}selected{{end}}>Enable</option></select></label>
+  </div></div>
+  <p class="muted">"Record" mencatat penjualan ke laporan (format Mikhmon). Script on-login & scheduler expired otomatis dibuat ulang dan kompatibel RouterOS v6 maupun v7.</p>
+  <button class="btn primary">Simpan</button>
+</form>
+</div>
+{{end}}

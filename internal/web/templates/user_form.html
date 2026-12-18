@@ -1,0 +1,17 @@
+{{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}
+<div class="card narrow wide">
+<h2>Tambah User Hotspot</h2>
+<form method="post" action="{{$r}}/hotspot/users/add">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Server <select name="server"><option value="all">all</option>{{range $d.Servers}}<option>{{index . "name"}}</option>{{end}}</select></label>
+  <label>Username <input name="name" required></label>
+  <label>Password <input name="password"></label>
+  <label>Profile <select name="profile">{{range $d.Profiles}}<option>{{.}}</option>{{end}}</select></label>
+  <label>Time Limit <input name="timelimit" placeholder="mis. 3h, 1d (kosong = tanpa batas)"></label>
+  <label>Data Limit <span class="row"><input name="datalimit" type="number" min="0"><select name="unit"><option>MB</option><option>GB</option></select></span></label>
+  <label>MAC Address (opsional) <input name="mac"></label>
+  <label>Comment <input name="comment" placeholder="kosong = otomatis up-xxx-tgl-"></label>
+  <button class="btn primary">Simpan</button>
+</form>
+</div>
+{{end}}

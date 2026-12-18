@@ -1,0 +1,387 @@
+// Package web berisi server HTTP, autentikasi, dan seluruh halaman.
+package web
+
+import (
+	"crypto/hmac"
+	"crypto/rand"
+	"crypto/sha256"
+	"embed"
+	"encoding/hex"
+	"fmt"
+	"html/template"
+	"io/fs"
+	"log"
+	"math"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"mikhmon-go/internal/ros"
+	"mikhmon-go/internal/store"
+)
+
+//go:embed templates/*.html
+var tplFS embed.FS
+
+//go:embed static
+var staticFS embed.FS
+
+const Version = "0.1.0"
+
+type Server struct {
+	st       *store.Store
+	pages    map[string]*template.Template
+	mu       sync.Mutex
+	sessions map[string]*session
+	secret   []byte
+	fails    map[string]*failInfo // pembatas percobaan login per IP
+}
+
+type session struct {
+	AdminID  int64
+	CSRF     string
+	LastSeen time.Time
+	Flash    string
+}
+
+type failInfo struct {
+	n     int
+	until time.Time
+}
+
+const sessionIdle = 60 * time.Minute
+
+func New(st *store.Store) (*Server, error) {
+	s := &Server{st: st, sessions: map[string]*session{}, secret: st.SessionSecret(), fails: map[string]*failInfo{}}
+	if err := s.loadTemplates(); err != nil {
+		return nil, err
+	}
+	go s.gc()
+	return s, nil
+}
+
+func (s *Server) gc() {
+	for range time.Tick(5 * time.Minute) {
+		s.mu.Lock()
+		for k, v := range s.sessions {
+			if time.Since(v.LastSeen) > sessionIdle {
+				delete(s.sessions, k)
+			}
+		}
+		for k, v := range s.fails {
+			if time.Now().After(v.until) && v.n == 0 {
+				delete(s.fails, k)
+			}
+		}
+		s.mu.Unlock()
+	}
+}
+
+var funcs = template.FuncMap{
+	"bytes":  fmtBytes,
+	"money":  fmtMoney,
+	"add":    func(a, b int) int { return a + b },
+	"get":    func(m map[string]string, k string) string { return m[k] },
+	"join":   strings.Join,
+	"lower":  strings.ToLower,
+	"eq2":    func(a, b string) bool { return a == b },
+	"ver":    func() string { return Version },
+	"truthy": func(v string) bool { return v == "true" || v == "yes" },
+}
+
+func (s *Server) loadTemplates() error {
+	s.pages = map[string]*template.Template{}
+	files, err := fs.Glob(tplFS, "templates/*.html")
+	if err != nil {
+		return err
+	}
+	for _, f := range files {
+		name := strings.TrimSuffix(strings.TrimPrefix(f, "templates/"), ".html")
+		if name == "layout" {
+			continue
+		}
+		t, err := template.New("layout.html").Funcs(funcs).ParseFS(tplFS, "templates/layout.html", f)
+		if err != nil {
+			return fmt.Errorf("template %s: %w", name, err)
+		}
+		s.pages[name] = t
+	}
+	return nil
+}
+
+// ---------- helpers ----------
+
+func fmtBytes(v string) string {
+	n, err := strconv.ParseFloat(v, 64)
+	if err != nil || n == 0 {
+		return v
+	}
+	units := []string{"B", "KiB", "MiB", "GiB", "TiB"}
+	i := 0
+	for n >= 1024 && i < len(units)-1 {
+		n /= 1024
+		i++
+	}
+	return fmt.Sprintf("%.2f %s", n, units[i])
+}
+
+func fmtMoney(cur string, v float64) string {
+	neg := v < 0
+	n := int64(math.Round(math.Abs(v)))
+	s := strconv.FormatInt(n, 10)
+	var b strings.Builder
+	for i, c := range s {
+		if i > 0 && (len(s)-i)%3 == 0 {
+			b.WriteByte('.')
+		}
+		b.WriteRune(c)
+	}
+	out := b.String()
+	if neg {
+		out = "-" + out
+	}
+	if cur == "" {
+		return out
+	}
+	return cur + " " + out
+}
+
+func randHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return hex.EncodeToString(b)
+}
+
+func (s *Server) sign(tok string) string {
+	m := hmac.New(sha256.New, s.secret)
+	m.Write([]byte(tok))
+	return tok + "." + hex.EncodeToString(m.Sum(nil))[:32]
+}
+
+func (s *Server) unsign(v string) (string, bool) {
+	i := strings.LastIndexByte(v, '.')
+	if i < 0 {
+		return "", false
+	}
+	tok := v[:i]
+	return tok, hmac.Equal([]byte(s.sign(tok)), []byte(v))
+}
+
+func (s *Server) getSession(r *http.Request) (string, *session) {
+	c, err := r.Cookie("mgsess")
+	if err != nil {
+		return "", nil
+	}
+	tok, ok := s.unsign(c.Value)
+	if !ok {
+		return "", nil
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	ss := s.sessions[tok]
+	if ss == nil || time.Since(ss.LastSeen) > sessionIdle {
+		delete(s.sessions, tok)
+		return "", nil
+	}
+	ss.LastSeen = time.Now()
+	return tok, ss
+}
+
+func (s *Server) newSession(w http.ResponseWriter, r *http.Request, adminID int64) {
+	tok := randHex(24)
+	s.mu.Lock()
+	s.sessions[tok] = &session{AdminID: adminID, CSRF: randHex(16), LastSeen: time.Now()}
+	s.mu.Unlock()
+	http.SetCookie(w, &http.Cookie{Name: "mgsess", Value: s.sign(tok), Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
+}
+
+func (s *Server) flash(r *http.Request, msg string) {
+	if _, ss := s.getSession(r); ss != nil {
+		s.mu.Lock()
+		ss.Flash = msg
+		s.mu.Unlock()
+	}
+}
+
+func clientIP(r *http.Request) string {
+	ip := r.RemoteAddr
+	if i := strings.LastIndexByte(ip, ':'); i > 0 {
+		ip = ip[:i]
+	}
+	return ip
+}
+
+// Page adalah data umum untuk semua template.
+type Page struct {
+	Title   string
+	Admin   string
+	CSRF    string
+	Flash   string
+	Router  *store.Router
+	Routers []*store.Router
+	Active  string // menu aktif
+	Bare    bool   // tanpa sidebar (halaman cetak)
+	Data    any
+}
+
+func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p *Page) {
+	t := s.pages[name]
+	if t == nil {
+		http.Error(w, "template tidak ditemukan: "+name, 500)
+		return
+	}
+	if _, ss := s.getSession(r); ss != nil {
+		s.mu.Lock()
+		p.CSRF = ss.CSRF
+		if p.Flash == "" {
+			p.Flash = ss.Flash
+		}
+		ss.Flash = ""
+		s.mu.Unlock()
+		p.Admin = s.st.AdminName(ss.AdminID)
+		if p.Routers == nil {
+			p.Routers, _ = s.st.Routers()
+		}
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	if err := t.ExecuteTemplate(w, "layout.html", p); err != nil {
+		log.Printf("render %s: %v", name, err)
+	}
+}
+
+func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, rt *store.Router, err error) {
+	w.WriteHeader(http.StatusBadGateway)
+	s.render(w, r, "error", &Page{Title: "Galat", Router: rt, Data: err.Error()})
+}
+
+func redirect(w http.ResponseWriter, r *http.Request, to string) {
+	http.Redirect(w, r, to, http.StatusSeeOther)
+}
+
+// ---------- middleware ----------
+
+func (s *Server) secure(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("Referrer-Policy", "same-origin")
+		next.ServeHTTP(w, r)
+	})
+}
+
+// auth: wajib login; POST wajib token CSRF.
+func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !s.st.HasAdmin() {
+			redirect(w, r, "/setup")
+			return
+		}
+		_, ss := s.getSession(r)
+		if ss == nil {
+			redirect(w, r, "/login")
+			return
+		}
+		if r.Method == http.MethodPost {
+			r.ParseMultipartForm(8 << 20)
+			if !hmac.Equal([]byte(r.FormValue("csrf")), []byte(ss.CSRF)) {
+				http.Error(w, "Token CSRF tidak valid, muat ulang halaman.", http.StatusForbidden)
+				return
+			}
+		}
+		h(w, r)
+	}
+}
+
+// withRouter memuat router dari {rid} lalu membuka koneksi RouterOS.
+func (s *Server) withRouter(h func(http.ResponseWriter, *http.Request, *store.Router, ros.Client)) http.HandlerFunc {
+	return s.auth(func(w http.ResponseWriter, r *http.Request) {
+		id, _ := strconv.ParseInt(r.PathValue("rid"), 10, 64)
+		rt, err := s.st.Router(id)
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		c, err := dial(rt)
+		if err != nil {
+			s.errorPage(w, r, rt, fmt.Errorf("gagal terhubung ke router %s (%s): %w", rt.Session, rt.Host, err))
+			return
+		}
+		defer c.Close()
+		h(w, r, rt, c)
+	})
+}
+
+func dial(rt *store.Router) (ros.Client, error) {
+	return ros.Dial(ros.Config{Host: rt.Host, Port: rt.Port, Username: rt.Username, Password: rt.Password,
+		Type: rt.ConnType, InsecureTLS: rt.InsecureTLS})
+}
+
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	staticSub, _ := fs.Sub(staticFS, "static")
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(staticSub)))
+
+	mux.HandleFunc("GET /setup", s.setupForm)
+	mux.HandleFunc("POST /setup", s.setupSave)
+	mux.HandleFunc("GET /login", s.loginForm)
+	mux.HandleFunc("POST /login", s.loginPost)
+	mux.HandleFunc("POST /logout", s.auth(s.logout))
+	mux.HandleFunc("GET /{$}", s.auth(s.home))
+	mux.HandleFunc("GET /account", s.auth(s.accountForm))
+	mux.HandleFunc("POST /account", s.auth(s.accountSave))
+
+	mux.HandleFunc("GET /routers/new", s.auth(s.routerForm))
+	mux.HandleFunc("GET /routers/{id}/edit", s.auth(s.routerForm))
+	mux.HandleFunc("POST /routers/save", s.auth(s.routerSave))
+	mux.HandleFunc("POST /routers/test", s.auth(s.routerTest))
+	mux.HandleFunc("POST /routers/{id}/delete", s.auth(s.routerDelete))
+
+	r := func(pattern string, h func(http.ResponseWriter, *http.Request, *store.Router, ros.Client)) {
+		method, path, _ := strings.Cut(pattern, " ")
+		mux.HandleFunc(method+" /r/{rid}"+path, s.withRouter(h))
+	}
+	r("GET /{$}", s.dashboard)
+	r("GET /api/stats", s.apiStats)
+	r("GET /api/traffic", s.apiTraffic)
+
+	r("GET /hotspot/users", s.users)
+	r("GET /hotspot/users/add", s.userForm)
+	r("POST /hotspot/users/add", s.userAdd)
+	r("POST /hotspot/users/action", s.userAction)
+	r("GET /hotspot/generate", s.generateForm)
+	r("POST /hotspot/generate", s.generatePost)
+	r("GET /hotspot/print", s.printVouchers)
+	r("GET /hotspot/profiles", s.profiles)
+	r("GET /hotspot/profiles/form", s.profileForm)
+	r("POST /hotspot/profiles/save", s.profileSave)
+	r("POST /hotspot/profiles/remove", s.profileRemove)
+	r("POST /hotspot/profiles/upgrade", s.profileUpgrade)
+	r("GET /hotspot/{kind}", s.hotspotTable)
+	r("POST /hotspot/{kind}/remove", s.hotspotRemove)
+
+	r("GET /ppp/secrets", s.pppSecrets)
+	r("POST /ppp/secrets/save", s.pppSecretSave)
+	r("POST /ppp/secrets/action", s.pppSecretAction)
+	r("GET /ppp/profiles", s.pppProfiles)
+	r("POST /ppp/profiles/save", s.pppProfileSave)
+	r("POST /ppp/profiles/remove", s.pppProfileRemove)
+	r("GET /ppp/active", s.pppActive)
+	r("POST /ppp/active/remove", s.pppActiveRemove)
+	r("GET /ppp/inactive", s.pppInactive)
+
+	r("GET /report", s.report)
+	r("GET /report/csv", s.reportCSV)
+	r("POST /report/remove", s.reportRemove)
+	r("GET /log", s.logPage)
+	r("GET /dhcp-leases", s.dhcpLeases)
+	r("GET /traffic", s.traffic)
+	r("GET /system/scheduler", s.scheduler)
+	r("POST /system/scheduler/action", s.schedulerAction)
+	r("POST /system/{op}", s.systemPower)
+
+	return s.secure(mux)
+}

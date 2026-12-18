@@ -1,0 +1,20 @@
+{{define "content"}}{{$r := printf "/r/%d" .Router.ID}}
+<div class="card">
+  <div class="row"><a class="btn primary" href="{{$r}}/hotspot/profiles/form">➕ Tambah Profile</a>
+    <form method="post" action="{{$r}}/hotspot/profiles/upgrade" class="inline" onsubmit="return confirm('Tulis ulang script on-login & scheduler expired SEMUA profile Mikhmon ke versi RouterOS v7? Harga/validity/mode tetap sama.')">
+      <input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn">🔧 Perbarui script semua profile (ROS v7)</button></form></div>
+  <div class="scroll"><table class="tbl">
+  <thead><tr><th>Nama</th><th>Shared</th><th>Rate Limit</th><th>Mode Expired</th><th>Validity</th><th>Harga</th><th>Harga Jual</th><th>Lock MAC</th><th></th></tr></thead>
+  <tbody>
+  {{range .Data}}
+  <tr><td><b>{{index .Item "name"}}</b></td><td>{{index .Item "shared-users"}}</td><td>{{index .Item "rate-limit"}}</td>
+    <td>{{with .Meta.ExpMode}}{{if eq . "rem"}}Remove{{else if eq . "ntf"}}Notice{{else if eq . "remc"}}Remove & Record{{else if eq . "ntfc"}}Notice & Record{{else if eq . "0"}}Tanpa expired{{else}}{{.}}{{end}}{{else}}-{{end}}</td>
+    <td>{{.Meta.Validity}}</td><td>{{.Meta.Price}}</td><td>{{.Meta.SellPrice}}</td><td>{{.Meta.Lock}}</td>
+    <td class="nowrap"><a class="btn sm" href="{{$r}}/hotspot/profiles/form?name={{index .Item "name"}}">Edit</a>
+      <a class="btn sm" href="{{$r}}/hotspot/users?profile={{index .Item "name"}}">User</a>
+      {{if ne (index .Item "name") "default"}}<form method="post" action="{{$r}}/hotspot/profiles/remove" class="inline" onsubmit="return confirm('Hapus profile ini?')">
+      <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{index .Item "name"}}"><button class="btn sm danger">Hapus</button></form>{{end}}</td></tr>
+  {{end}}
+  </tbody></table></div>
+</div>
+{{end}}

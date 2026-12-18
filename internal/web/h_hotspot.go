@@ -1,0 +1,703 @@
+package web
+
+import (
+	"crypto/rand"
+	"encoding/json"
+	"fmt"
+	"math/big"
+	"net/http"
+	"net/url"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"mikhmon-go/internal/ros"
+	"mikhmon-go/internal/store"
+)
+
+func rpath(rt *store.Router, p string) string { return fmt.Sprintf("/r/%d%s", rt.ID, p) }
+
+// routerNow membaca tanggal router (bukan tanggal server) agar laporan sesuai jam router.
+func routerNow(c ros.Client) time.Time {
+	if res, err := c.Print("/system/clock", nil); err == nil && len(res) > 0 {
+		if t, ok := ros.ParseRosDate(res[0]["date"] + " " + res[0]["time"]); ok {
+			return t
+		}
+		if t, ok := ros.ParseRosDate(res[0]["date"]); ok {
+			return t
+		}
+	}
+	return time.Now()
+}
+
+// ---------- dashboard ----------
+
+type stats struct {
+	Board, Model, Version, Uptime, CPU, FreeMem, FreeHDD, Date, Time string
+	HSActive, HSUsers, PPPActive, PPPSecrets                         int
+	IncomeToday, IncomeMonth                                         float64
+	SoldToday, SoldMonth                                             int
+	Logs                                                             []ros.Item
+	Currency                                                         string
+}
+
+func collectStats(rt *store.Router, c ros.Client) (*stats, error) {
+	st := &stats{Currency: rt.Currency}
+	res, err := c.Print("/system/resource", nil)
+	if err != nil {
+		return nil, err
+	}
+	if len(res) > 0 {
+		x := res[0]
+		st.Board, st.Version, st.Uptime = x["board-name"], x["version"], x["uptime"]
+		st.CPU, st.FreeMem, st.FreeHDD = x["cpu-load"], fmtBytes(x["free-memory"]), fmtBytes(x["free-hdd-space"])
+	}
+	if rb, err := c.Print("/system/routerboard", nil, "model"); err == nil && len(rb) > 0 {
+		st.Model = rb[0]["model"]
+	}
+	if ck, err := c.Print("/system/clock", nil); err == nil && len(ck) > 0 {
+		st.Date, st.Time = ck[0]["date"], ck[0]["time"]
+	}
+	if l, err := c.Print("/ip/hotspot/active", nil, ".id"); err == nil {
+		st.HSActive = len(l)
+	}
+	if l, err := c.Print("/ip/hotspot/user", nil, ".id"); err == nil {
+		st.HSUsers = len(l)
+	}
+	if l, err := c.Print("/ppp/active", nil, ".id"); err == nil {
+		st.PPPActive = len(l)
+	}
+	if l, err := c.Print("/ppp/secret", nil, ".id"); err == nil {
+		st.PPPSecrets = len(l)
+	}
+	now := routerNow(c)
+	if sc, err := c.Print("/system/script", map[string]string{"owner": ros.MonthOwner(now)}, ".id", "name", "comment", "source"); err == nil {
+		today := ros.ClassicDate(now)
+		for _, it := range sc {
+			if it["comment"] != "mikhmon" {
+				continue
+			}
+			sale, ok := ros.ParseSale(it[".id"], it["name"])
+			if !ok {
+				continue
+			}
+			st.IncomeMonth += sale.Price
+			st.SoldMonth++
+			if it["source"] == today || sale.When.Format("2006-01-02") == now.Format("2006-01-02") {
+				st.IncomeToday += sale.Price
+				st.SoldToday++
+			}
+		}
+	}
+	if lg, err := c.Print("/log", nil, "time", "topics", "message"); err == nil {
+		for i := len(lg) - 1; i >= 0 && len(st.Logs) < 10; i-- {
+			if strings.Contains(lg[i]["topics"], "hotspot") {
+				st.Logs = append(st.Logs, lg[i])
+			}
+		}
+	}
+	return st, nil
+}
+
+func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	st, err := collectStats(rt, c)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	s.render(w, r, "dashboard", &Page{Title: "Dashboard", Router: rt, Active: "dashboard", Data: st})
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+func (s *Server) apiStats(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	st, err := collectStats(rt, c)
+	if err != nil {
+		w.WriteHeader(502)
+		writeJSON(w, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, map[string]any{"stats": st,
+		"income_today": fmtMoney(rt.Currency, st.IncomeToday), "income_month": fmtMoney(rt.Currency, st.IncomeMonth)})
+}
+
+func (s *Server) apiTraffic(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	iface := r.URL.Query().Get("iface")
+	if iface == "" {
+		iface = rt.Iface
+	}
+	res, err := c.Exec("/interface/monitor-traffic", map[string]string{"interface": iface, "once": ""})
+	if err != nil || len(res) == 0 {
+		w.WriteHeader(502)
+		writeJSON(w, map[string]string{"error": fmt.Sprint(err)})
+		return
+	}
+	rx, _ := strconv.ParseFloat(res[0]["rx-bits-per-second"], 64)
+	tx, _ := strconv.ParseFloat(res[0]["tx-bits-per-second"], 64)
+	writeJSON(w, map[string]any{"rx": rx, "tx": tx, "t": time.Now().Unix()})
+}
+
+// ---------- hotspot users ----------
+
+func (s *Server) profileNames(c ros.Client) []string {
+	ps, _ := c.Print("/ip/hotspot/user/profile", nil, "name")
+	out := []string{}
+	for _, p := range ps {
+		out = append(out, p["name"])
+	}
+	return out
+}
+
+func (s *Server) users(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	q := r.URL.Query()
+	filter := map[string]string{}
+	if p := q.Get("profile"); p != "" && p != "all" {
+		filter["profile"] = p
+	}
+	if cm := q.Get("comment"); cm != "" {
+		filter["comment"] = cm
+	}
+	list, err := c.Print("/ip/hotspot/user", filter)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	search := strings.ToLower(q.Get("q"))
+	comments := map[string]int{}
+	out := list[:0]
+	for _, u := range list {
+		if u["name"] == "default-trial" {
+			continue
+		}
+		if search != "" && !strings.Contains(strings.ToLower(u["name"]+" "+u["comment"]+" "+u["mac-address"]), search) {
+			continue
+		}
+		out = append(out, u)
+		if cm := u["comment"]; cm != "" && (strings.HasPrefix(cm, "vc-") || strings.HasPrefix(cm, "up-")) {
+			comments[cm]++
+		}
+	}
+	var batches []string
+	for k := range comments {
+		batches = append(batches, k)
+	}
+	sort.Sort(sort.Reverse(sort.StringSlice(batches)))
+	s.render(w, r, "users", &Page{Title: "User Hotspot", Router: rt, Active: "users", Data: map[string]any{
+		"Users": out, "Profiles": s.profileNames(c), "Profile": q.Get("profile"), "Q": q.Get("q"),
+		"Comment": q.Get("comment"), "Batches": batches,
+	}})
+}
+
+func (s *Server) userForm(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	srv, _ := c.Print("/ip/hotspot", nil, "name")
+	s.render(w, r, "user_form", &Page{Title: "Tambah User", Router: rt, Active: "users",
+		Data: map[string]any{"Profiles": s.profileNames(c), "Servers": srv}})
+}
+
+func limitBytes(v, unit string) string {
+	n, err := strconv.ParseFloat(strings.TrimSpace(v), 64)
+	if err != nil || n <= 0 {
+		return ""
+	}
+	mul := 1048576.0
+	if unit == "GB" {
+		mul = 1073741824
+	}
+	return strconv.FormatInt(int64(n*mul), 10)
+}
+
+func (s *Server) userAdd(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	a := map[string]string{
+		"server":   r.FormValue("server"),
+		"name":     strings.TrimSpace(r.FormValue("name")),
+		"password": r.FormValue("password"),
+		"profile":  r.FormValue("profile"),
+		"comment":  strings.TrimSpace(r.FormValue("comment")),
+	}
+	if a["server"] == "" {
+		a["server"] = "all"
+	}
+	if v := strings.TrimSpace(r.FormValue("timelimit")); v != "" {
+		a["limit-uptime"] = v
+	}
+	if v := limitBytes(r.FormValue("datalimit"), r.FormValue("unit")); v != "" {
+		a["limit-bytes-total"] = v
+	}
+	if mac := strings.TrimSpace(r.FormValue("mac")); mac != "" {
+		a["mac-address"] = mac
+	}
+	if a["comment"] == "" {
+		a["comment"] = "up-" + randDigits() + "-" + time.Now().Format("01.02.06") + "-"
+	}
+	if a["name"] == "" {
+		s.flash(r, "Username wajib diisi.")
+		redirect(w, r, rpath(rt, "/hotspot/users/add"))
+		return
+	}
+	if _, err := c.Add("/ip/hotspot/user", a); err != nil {
+		s.flash(r, "Gagal menambah user: "+err.Error())
+		redirect(w, r, rpath(rt, "/hotspot/users/add"))
+		return
+	}
+	s.flash(r, "User "+a["name"]+" ditambahkan.")
+	redirect(w, r, rpath(rt, "/hotspot/users?q="+url.QueryEscape(a["name"])))
+}
+
+func (s *Server) userAction(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	ids := r.Form["id"]
+	act := r.FormValue("act")
+	back := r.FormValue("back")
+	if !strings.HasPrefix(back, "/r/") {
+		back = rpath(rt, "/hotspot/users")
+	}
+	if act == "remove-comment" {
+		cm := r.FormValue("comment")
+		list, err := c.Print("/ip/hotspot/user", map[string]string{"comment": cm}, ".id")
+		if err == nil && cm != "" {
+			for _, u := range list {
+				ids = append(ids, u[".id"])
+			}
+			act = "remove"
+		}
+	}
+	if len(ids) == 0 {
+		s.flash(r, "Tidak ada user yang dipilih.")
+		redirect(w, r, back)
+		return
+	}
+	var err error
+	switch act {
+	case "remove":
+		err = c.Remove("/ip/hotspot/user", ids...)
+	case "enable", "disable":
+		for _, id := range ids {
+			if err = c.Set("/ip/hotspot/user", id, map[string]string{"disabled": map[string]string{"enable": "no", "disable": "yes"}[act]}); err != nil {
+				break
+			}
+		}
+	case "reset":
+		for _, id := range ids {
+			if _, err = c.Exec("/ip/hotspot/user/reset-counters", map[string]string{".id": id}); err != nil {
+				break
+			}
+		}
+	default:
+		err = fmt.Errorf("aksi tidak dikenal")
+	}
+	if err != nil {
+		s.flash(r, "Gagal: "+err.Error())
+	} else {
+		s.flash(r, fmt.Sprintf("%d user diproses (%s).", len(ids), act))
+	}
+	redirect(w, r, back)
+}
+
+// ---------- generate ----------
+
+var charsets = map[string]string{
+	"lower":   "abcdefghijkmnpqrstuvwxyz",
+	"upper":   "ABCDEFGHJKLMNPQRSTUVWXYZ",
+	"upplow":  "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ",
+	"lower1":  "abcdefghijkmnpqrstuvwxyz23456789",
+	"upper1":  "ABCDEFGHJKLMNPQRSTUVWXYZ23456789",
+	"upplow1": "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789",
+	"num":     "0123456789",
+}
+
+func randStr(chars string, n int) string {
+	b := make([]byte, n)
+	for i := range b {
+		k, _ := rand.Int(rand.Reader, big.NewInt(int64(len(chars))))
+		b[i] = chars[k.Int64()]
+	}
+	return string(b)
+}
+
+func randDigits() string {
+	k, _ := rand.Int(rand.Reader, big.NewInt(900))
+	return strconv.FormatInt(k.Int64()+100, 10)
+}
+
+func (s *Server) generateForm(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	srv, _ := c.Print("/ip/hotspot", nil, "name")
+	s.render(w, r, "generate", &Page{Title: "Generate User", Router: rt, Active: "generate",
+		Data: map[string]any{"Profiles": s.profileNames(c), "Servers": srv}})
+}
+
+func (s *Server) generatePost(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	qty, _ := strconv.Atoi(r.FormValue("qty"))
+	length, _ := strconv.Atoi(r.FormValue("length"))
+	if qty < 1 || qty > 2000 {
+		s.flash(r, "Jumlah harus 1–2000.")
+		redirect(w, r, rpath(rt, "/hotspot/generate"))
+		return
+	}
+	if length < 3 || length > 12 {
+		length = 5
+	}
+	chars := charsets[r.FormValue("charset")]
+	if chars == "" {
+		chars = charsets["lower1"]
+	}
+	eq := r.FormValue("mode") == "vc"
+	code := "up"
+	if eq {
+		code = "vc"
+	}
+	comment := fmt.Sprintf("%s-%s-%s-%s", code, randDigits(), time.Now().Format("01.02.06"), rosClean(r.FormValue("comment")))
+	opts := ros.GenOpts{Qty: qty, Server: r.FormValue("server"), Profile: r.FormValue("profile"),
+		Prefix: rosClean(r.FormValue("prefix")), Chars: chars, Length: length, UserEqPass: eq,
+		TimeLimit: strings.TrimSpace(r.FormValue("timelimit")), DataLimit: limitBytes(r.FormValue("datalimit"), r.FormValue("unit")),
+		Comment: comment}
+	var err error
+	if r.FormValue("engine") == "script" {
+		err = generateViaScript(c, opts)
+	} else {
+		err = generateViaAPI(c, opts)
+	}
+	if err != nil {
+		s.flash(r, "Generate gagal: "+err.Error())
+		redirect(w, r, rpath(rt, "/hotspot/generate"))
+		return
+	}
+	s.flash(r, fmt.Sprintf("Generate selesai: %s", comment))
+	redirect(w, r, rpath(rt, "/hotspot/users?comment="+url.QueryEscape(comment)))
+}
+
+func rosClean(s string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '"' || r == '\\' || r == '$' || r == ';' || r == '{' || r == '}' || r == '[' || r == ']' || r < 32 {
+			return -1
+		}
+		return r
+	}, strings.TrimSpace(s))
+}
+
+func generateViaAPI(c ros.Client, o ros.GenOpts) error {
+	srv := o.Server
+	if srv == "" {
+		srv = "all"
+	}
+	made, tries := 0, 0
+	for made < o.Qty && tries < o.Qty*3 {
+		tries++
+		u := o.Prefix + randStr(o.Chars, o.Length)
+		p := u
+		if !o.UserEqPass {
+			p = randStr(o.Chars, o.Length)
+		}
+		a := map[string]string{"server": srv, "name": u, "password": p, "profile": o.Profile, "comment": o.Comment}
+		if o.TimeLimit != "" {
+			a["limit-uptime"] = o.TimeLimit
+		}
+		if o.DataLimit != "" {
+			a["limit-bytes-total"] = o.DataLimit
+		}
+		if _, err := c.Add("/ip/hotspot/user", a); err != nil {
+			if strings.Contains(err.Error(), "already") {
+				continue
+			}
+			return fmt.Errorf("setelah %d user: %w", made, err)
+		}
+		made++
+	}
+	return nil
+}
+
+func generateViaScript(c ros.Client, o ros.GenOpts) error {
+	name := "mg-gen-" + randHex(4)
+	id, err := c.Add("/system/script", map[string]string{"name": name, "source": ros.GenerateScript(o),
+		"policy": "read,write,test", "comment": "mikhmon-go generate"})
+	if err != nil {
+		return err
+	}
+	if id == "" {
+		if l, e := c.Print("/system/script", map[string]string{"name": name}, ".id"); e == nil && len(l) > 0 {
+			id = l[0][".id"]
+		}
+	}
+	_, runErr := c.Exec("/system/script/run", map[string]string{".id": id})
+	c.Remove("/system/script", id)
+	return runErr
+}
+
+// ---------- print voucher ----------
+
+type voucher struct {
+	User, Pass, Profile, Validity, Price, TimeLimit, DataLimit, Comment string
+	UserEqPass                                                          bool
+}
+
+func (s *Server) printVouchers(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	q := r.URL.Query()
+	filter := map[string]string{}
+	if cm := q.Get("comment"); cm != "" {
+		filter["comment"] = cm
+	} else if u := q.Get("user"); u != "" {
+		filter["name"] = u
+	} else {
+		http.Error(w, "parameter comment atau user wajib", 400)
+		return
+	}
+	users, err := c.Print("/ip/hotspot/user", filter)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	metas := map[string]ros.ProfileMeta{}
+	if ps, err := c.Print("/ip/hotspot/user/profile", nil, "name", "on-login"); err == nil {
+		for _, p := range ps {
+			metas[p["name"]] = ros.ParseOnLogin(p["on-login"])
+		}
+	}
+	var vs []voucher
+	for _, u := range users {
+		m := metas[u["profile"]]
+		price := ""
+		if pr := m.SellPrice; pr != "" && pr != "0" {
+			price = pr
+		} else {
+			price = m.Price
+		}
+		if f, err := strconv.ParseFloat(price, 64); err == nil && f > 0 {
+			price = fmtMoney(rt.Currency, f)
+		} else {
+			price = ""
+		}
+		vs = append(vs, voucher{User: u["name"], Pass: u["password"], Profile: u["profile"], Validity: m.Validity,
+			Price: price, TimeLimit: u["limit-uptime"], DataLimit: fmtBytes(u["limit-bytes-total"]),
+			Comment: u["comment"], UserEqPass: u["name"] == u["password"]})
+	}
+	small := q.Get("tpl") == "small"
+	s.render(w, r, "print", &Page{Title: "Cetak Voucher", Router: rt, Bare: true, Data: map[string]any{"V": vs, "Small": small}})
+}
+
+// ---------- user profile ----------
+
+type profileRow struct {
+	ros.Item
+	Meta ros.ProfileMeta
+}
+
+func (s *Server) profiles(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	ps, err := c.Print("/ip/hotspot/user/profile", nil)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	var rows []profileRow
+	for _, p := range ps {
+		rows = append(rows, profileRow{Item: p, Meta: ros.ParseOnLogin(p["on-login"])})
+	}
+	s.render(w, r, "profiles", &Page{Title: "User Profile", Router: rt, Active: "profiles", Data: rows})
+}
+
+func (s *Server) profileForm(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	data := map[string]any{"Item": ros.Item{"shared-users": "1"}, "Meta": ros.ProfileMeta{ExpMode: "rem", Lock: "Disable"}}
+	if name := r.URL.Query().Get("name"); name != "" {
+		ps, err := c.Print("/ip/hotspot/user/profile", map[string]string{"name": name})
+		if err != nil || len(ps) == 0 {
+			http.NotFound(w, r)
+			return
+		}
+		data["Item"] = ps[0]
+		data["Meta"] = ros.ParseOnLogin(ps[0]["on-login"])
+		data["Edit"] = true
+	}
+	pools, _ := c.Print("/ip/pool", nil, "name")
+	queues, _ := c.Print("/queue/simple", nil, "name")
+	data["Pools"], data["Queues"] = pools, queues
+	s.render(w, r, "profile_form", &Page{Title: "User Profile", Router: rt, Active: "profiles", Data: data})
+}
+
+func (s *Server) profileSave(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	name := rosClean(r.FormValue("name"))
+	if name == "" {
+		s.flash(r, "Nama profile wajib diisi.")
+		redirect(w, r, rpath(rt, "/hotspot/profiles/form"))
+		return
+	}
+	m := ros.ProfileMeta{ExpMode: r.FormValue("expmode"), Price: strings.TrimSpace(r.FormValue("price")),
+		Validity: strings.TrimSpace(r.FormValue("validity")), SellPrice: strings.TrimSpace(r.FormValue("sprice")),
+		Lock: r.FormValue("lock")}
+	switch m.ExpMode {
+	case "rem", "ntf", "remc", "ntfc", "0":
+	default:
+		m.ExpMode = "0"
+	}
+	if m.Lock != "Enable" {
+		m.Lock = "Disable"
+	}
+	a := map[string]string{
+		"name":               name,
+		"shared-users":       strings.TrimSpace(r.FormValue("shared")),
+		"rate-limit":         strings.TrimSpace(r.FormValue("ratelimit")),
+		"address-pool":       r.FormValue("pool"),
+		"parent-queue":       r.FormValue("parent"),
+		"on-login":           ros.OnLogin(name, m),
+		"status-autorefresh": "1m",
+	}
+	if a["shared-users"] == "" {
+		a["shared-users"] = "1"
+	}
+	if a["address-pool"] == "" {
+		a["address-pool"] = "none"
+	}
+	if a["parent-queue"] == "" {
+		a["parent-queue"] = "none"
+	}
+	orig := r.FormValue("orig")
+	var err error
+	if orig != "" {
+		ps, e := c.Print("/ip/hotspot/user/profile", map[string]string{"name": orig}, ".id")
+		if e != nil || len(ps) == 0 {
+			err = fmt.Errorf("profile %s tidak ditemukan", orig)
+		} else {
+			err = c.Set("/ip/hotspot/user/profile", ps[0][".id"], a)
+		}
+	} else {
+		_, err = c.Add("/ip/hotspot/user/profile", a)
+	}
+	if err == nil {
+		err = syncExpiryScheduler(c, orig, name, m.ExpMode)
+	}
+	if err != nil {
+		s.flash(r, "Gagal menyimpan profile: "+err.Error())
+	} else {
+		s.flash(r, "Profile "+name+" tersimpan (script on-login kompatibel RouterOS v7).")
+	}
+	redirect(w, r, rpath(rt, "/hotspot/profiles"))
+}
+
+// syncExpiryScheduler menjaga scheduler pemeriksa kedaluwarsa bernama sama dengan profile.
+func syncExpiryScheduler(c ros.Client, orig, name, mode string) error {
+	for _, n := range []string{orig, name} {
+		if n == "" {
+			continue
+		}
+		if l, err := c.Print("/system/scheduler", map[string]string{"name": n}, ".id"); err == nil {
+			for _, it := range l {
+				c.Remove("/system/scheduler", it[".id"])
+			}
+		}
+	}
+	if mode == "0" || mode == "" {
+		return nil
+	}
+	k, _ := rand.Int(rand.Reader, big.NewInt(50))
+	_, err := c.Add("/system/scheduler", map[string]string{
+		"name": name, "start-time": fmt.Sprintf("00:%02d:%02d", k.Int64()%10, k.Int64()+5), "interval": "00:02:00",
+		"on-event": ros.ExpiryScheduler(name, mode), "policy": "read,write,test", "comment": "Monitor Profile " + name,
+		"disabled": "no",
+	})
+	return err
+}
+
+// profileUpgrade menulis ulang script on-login & scheduler expired semua profile
+// (yang dibuat Mikhmon lama) ke versi kompatibel RouterOS v7. Metadata tetap sama.
+func (s *Server) profileUpgrade(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	ps, err := c.Print("/ip/hotspot/user/profile", nil, ".id", "name", "on-login")
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	done, skip := 0, 0
+	var errs []string
+	for _, p := range ps {
+		m := ros.ParseOnLogin(p["on-login"])
+		if m.ExpMode == "" && m.Price == "" {
+			skip++ // bukan profile Mikhmon / format tidak dikenal: jangan disentuh
+			continue
+		}
+		if m.ExpMode == "" {
+			m.ExpMode = "0"
+		}
+		if m.Lock != "Enable" {
+			m.Lock = "Disable"
+		}
+		if err := c.Set("/ip/hotspot/user/profile", p[".id"], map[string]string{"on-login": ros.OnLogin(p["name"], m)}); err != nil {
+			errs = append(errs, p["name"]+": "+err.Error())
+			continue
+		}
+		if err := syncExpiryScheduler(c, p["name"], p["name"], m.ExpMode); err != nil {
+			errs = append(errs, p["name"]+" (scheduler): "+err.Error())
+			continue
+		}
+		done++
+	}
+	msg := fmt.Sprintf("%d profile diperbarui ke script v7, %d dilewati (bukan format Mikhmon).", done, skip)
+	if len(errs) > 0 {
+		msg += " Gagal: " + strings.Join(errs, "; ")
+	}
+	s.flash(r, msg)
+	redirect(w, r, rpath(rt, "/hotspot/profiles"))
+}
+
+func (s *Server) profileRemove(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	name := r.FormValue("name")
+	ps, err := c.Print("/ip/hotspot/user/profile", map[string]string{"name": name}, ".id")
+	if err == nil && len(ps) > 0 {
+		err = c.Remove("/ip/hotspot/user/profile", ps[0][".id"])
+		syncExpiryScheduler(c, name, "", "0")
+	}
+	if err != nil {
+		s.flash(r, "Gagal menghapus: "+err.Error())
+	} else {
+		s.flash(r, "Profile "+name+" dihapus.")
+	}
+	redirect(w, r, rpath(rt, "/hotspot/profiles"))
+}
+
+// ---------- tabel generik hotspot ----------
+
+type tableDef struct {
+	Title, Path string
+	Cols        []string
+	Heads       []string
+	Removable   bool
+	Bytes       map[string]bool
+}
+
+var hotspotKinds = map[string]tableDef{
+	"active":    {"Hotspot Active", "/ip/hotspot/active", []string{"server", "user", "address", "mac-address", "uptime", "session-time-left", "bytes-in", "bytes-out", "login-by"}, []string{"Server", "User", "Address", "MAC", "Uptime", "Sisa Waktu", "Bytes In", "Bytes Out", "Login By"}, true, map[string]bool{"bytes-in": true, "bytes-out": true}},
+	"hosts":     {"Hosts", "/ip/hotspot/host", []string{"mac-address", "address", "to-address", "server", "comment"}, []string{"MAC", "Address", "To Address", "Server", "Comment"}, true, nil},
+	"ipbinding": {"IP Bindings", "/ip/hotspot/ip-binding", []string{"mac-address", "address", "to-address", "server", "type", "comment"}, []string{"MAC", "Address", "To Address", "Server", "Type", "Comment"}, true, nil},
+	"cookies":   {"Cookies", "/ip/hotspot/cookie", []string{"user", "mac-address", "expires-in", "domain"}, []string{"User", "MAC", "Expires In", "Domain"}, true, nil},
+}
+
+type tableData struct {
+	Def       tableDef
+	Rows      []ros.Item
+	RemoveURL string
+}
+
+func (s *Server) hotspotTable(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	def, ok := hotspotKinds[r.PathValue("kind")]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	rows, err := c.Print(def.Path, nil)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	s.render(w, r, "table", &Page{Title: def.Title, Router: rt, Active: r.PathValue("kind"),
+		Data: tableData{Def: def, Rows: rows, RemoveURL: rpath(rt, "/hotspot/"+r.PathValue("kind")+"/remove")}})
+}
+
+func (s *Server) hotspotRemove(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	def, ok := hotspotKinds[r.PathValue("kind")]
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if err := c.Remove(def.Path, r.Form["id"]...); err != nil {
+		s.flash(r, "Gagal: "+err.Error())
+	}
+	redirect(w, r, rpath(rt, "/hotspot/"+r.PathValue("kind")))
+}

@@ -1,0 +1,12 @@
+{{define "content"}}
+<div class="card narrow">
+  <h1>Setup Awal Mikhmon-Go</h1>
+  <p class="muted">Buat akun admin pertama. Halaman ini hanya muncul sekali.</p>
+  <form method="post" action="/setup">
+    <label>Username <input name="username" required autofocus autocomplete="username"></label>
+    <label>Password (min. 8 karakter) <input type="password" name="password" required minlength="8" autocomplete="new-password"></label>
+    <label>Ulangi Password <input type="password" name="password2" required minlength="8" autocomplete="new-password"></label>
+    <button class="btn primary block">Buat Admin</button>
+  </form>
+</div>
+{{end}}

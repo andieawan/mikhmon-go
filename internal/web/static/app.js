@@ -1,0 +1,38 @@
+// JS kecil tanpa dependensi.
+function checkAll(box){box.closest('table').querySelectorAll('tbody input[type=checkbox]').forEach(c=>c.checked=box.checked)}
+function filterTable(inp){const q=inp.value.toLowerCase();const t=inp.closest('form,.card').querySelector('table');
+  t.querySelectorAll('tbody tr').forEach(r=>{r.style.display=r.textContent.toLowerCase().includes(q)?'':'none'})}
+function confirmAct(f){const a=f.act.value;if(!a){alert('Pilih aksi dulu.');return false}
+  if(a.startsWith('remove'))return confirm('Yakin menghapus? Tindakan ini tidak bisa dibatalkan.');return true}
+function askConfirm(f,op,session){const v=prompt('Ketik nama session "'+session+'" untuk '+op+' router:');if(v!==session)return false;f.confirm.value=v;return true}
+function fmtBps(b){const u=['bps','Kbps','Mbps','Gbps'];let i=0;while(b>=1000&&i<u.length-1){b/=1000;i++}return b.toFixed(i?1:0)+' '+u[i]}
+
+// grafik traffic sederhana di <canvas>
+function trafficChart(url,getIface){
+  const cv=document.getElementById('chart');if(!cv)return;const ctx=cv.getContext('2d');const rx=[],tx=[],N=40;
+  function draw(){const W=cv.width=cv.clientWidth*devicePixelRatio,H=cv.height=cv.clientHeight*devicePixelRatio;ctx.clearRect(0,0,W,H);
+    const max=Math.max(1,...rx,...tx);[[rx,'#2fb37d'],[tx,'#e0645d']].forEach(([d,c])=>{ctx.strokeStyle=c;ctx.lineWidth=2*devicePixelRatio;ctx.beginPath();
+    d.forEach((v,i)=>{const x=i*W/(N-1),y=H-(v/max)*(H-10*devicePixelRatio)-4;i?ctx.lineTo(x,y):ctx.moveTo(x,y)});ctx.stroke()});
+    ctx.fillStyle='#9aa3b2';ctx.font=(11*devicePixelRatio)+'px sans-serif';ctx.fillText(fmtBps(max),6,14*devicePixelRatio)}
+  async function tick(){try{const i=getIface?getIface():'';const r=await fetch(url+(i?'?iface='+encodeURIComponent(i):''));if(r.ok){const j=await r.json();
+    rx.push(j.rx);tx.push(j.tx);if(rx.length>N){rx.shift();tx.shift()}document.getElementById('t-rx').textContent=fmtBps(j.rx);
+    document.getElementById('t-tx').textContent=fmtBps(j.tx);draw()}}catch(e){}setTimeout(tick,2000)}
+  tick();return ()=>{rx.length=0;tx.length=0}}
+
+document.addEventListener('DOMContentLoaded',()=>{
+  // dashboard auto-reload
+  const d=document.getElementById('dash');
+  if(d){trafficChart(d.dataset.traffic);const sec=Math.max(5,+d.dataset.reload||10);
+    const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
+    setInterval(async()=>{try{const r=await fetch(d.dataset.url);if(!r.ok)return;const j=await r.json(),s=j.stats;
+      set('d-date',s.Date+' '+s.Time);set('d-uptime',s.Uptime);set('d-cpu',s.CPU);set('d-mem',s.FreeMem);set('d-hsa',s.HSActive);
+      set('d-hsu',s.HSUsers);set('d-ppa',s.PPPActive);set('d-it',j.income_today);set('d-im',j.income_month)}catch(e){}},sec*1000)}
+  const tp=document.getElementById('trafficpage');
+  if(tp){const sel=document.getElementById('ifsel');const reset=trafficChart(tp.dataset.traffic,()=>sel.value);sel.onchange=reset}
+  // router form: port default & tes koneksi
+  const rf=document.getElementById('rform');
+  if(rf){const ct=document.getElementById('ctype'),port=document.getElementById('port');
+    ct.onchange=()=>{port.value={'api':8728,'api-ssl':8729,'rest':443}[ct.value]};
+    document.getElementById('btntest').onclick=async()=>{const out=document.getElementById('testres');out.textContent='Menghubungkan…';
+      const r=await fetch('/routers/test',{method:'POST',body:new FormData(rf)});out.textContent=await r.text()}}
+});

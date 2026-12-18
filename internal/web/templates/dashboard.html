@@ -1,0 +1,46 @@
+{{define "content"}}{{$s := .Data}}{{$r := printf "/r/%d" .Router.ID}}
+<div id="dash" data-url="{{$r}}/api/stats" data-reload="{{.Router.Reload}}" data-traffic="{{$r}}/api/traffic">
+<div class="grid3">
+  <div class="card info">🕒 <b id="d-date">{{$s.Date}} {{$s.Time}}</b><br><span class="muted">Uptime: <span id="d-uptime">{{$s.Uptime}}</span></span></div>
+  <div class="card info">📟 {{$s.Board}} {{with $s.Model}}({{.}}){{end}}<br><span class="muted">RouterOS {{$s.Version}}</span></div>
+  <div class="card info">⚙️ CPU <b id="d-cpu">{{$s.CPU}}</b>%<br><span class="muted">RAM bebas <span id="d-mem">{{$s.FreeMem}}</span> · HDD bebas {{$s.FreeHDD}}</span></div>
+</div>
+<h3 class="sec">Hotspot</h3>
+<div class="grid4">
+  <a class="tile blue" href="{{$r}}/hotspot/active"><b id="d-hsa">{{$s.HSActive}}</b> Hotspot Active</a>
+  <a class="tile green" href="{{$r}}/hotspot/users"><b id="d-hsu">{{$s.HSUsers}}</b> Hotspot User</a>
+  <a class="tile yellow" href="{{$r}}/hotspot/users/add"><b>Add</b> User</a>
+  <a class="tile red" href="{{$r}}/hotspot/generate"><b>Generate</b> User</a>
+</div>
+<h3 class="sec">PPP</h3>
+<div class="grid4">
+  <a class="tile green" href="{{$r}}/ppp/active"><b id="d-ppa">{{$s.PPPActive}}</b> PPP Active</a>
+  <a class="tile red" href="{{$r}}/ppp/inactive"><b>{{$s.PPPSecrets}}</b> PPP Secret</a>
+  <a class="tile blue" href="{{$r}}/ppp/secrets"><b>Kelola</b> Secrets</a>
+  <a class="tile yellow" href="{{$r}}/ppp/profiles"><b>Kelola</b> Profiles</a>
+</div>
+<div class="cols">
+  <div class="card">
+    <h3>Traffic {{.Router.Iface}}</h3>
+    <canvas id="chart" height="160"></canvas>
+    <p class="muted">RX <b id="t-rx">-</b> · TX <b id="t-tx">-</b></p>
+  </div>
+  <div class="card">
+    <h3>Pendapatan</h3>
+    <p>Hari ini: <b id="d-it">{{money $s.Currency $s.IncomeToday}}</b> ({{$s.SoldToday}} voucher)</p>
+    <p>Bulan ini: <b id="d-im">{{money $s.Currency $s.IncomeMonth}}</b> ({{$s.SoldMonth}} voucher)</p>
+    <h3>Hotspot Log <a class="small" href="{{$r}}/log">lihat semua</a></h3>
+    <table class="tbl small"><tbody>
+    {{range $s.Logs}}<tr><td>{{index . "time"}}</td><td>{{index . "message"}}</td></tr>{{else}}<tr><td class="muted">Belum ada log.</td></tr>{{end}}
+    </tbody></table>
+  </div>
+</div>
+<div class="card danger-zone">
+  <h3>Sistem</h3>
+  <form method="post" action="{{$r}}/system/reboot" class="inline" onsubmit="return askConfirm(this,'reboot','{{.Router.Session}}')">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm"><button class="btn danger">🔄 Reboot Router</button></form>
+  <form method="post" action="{{$r}}/system/shutdown" class="inline" onsubmit="return askConfirm(this,'shutdown','{{.Router.Session}}')">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="confirm"><button class="btn danger">⏻ Shutdown Router</button></form>
+</div>
+</div>
+{{end}}

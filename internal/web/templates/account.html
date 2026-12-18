@@ -1,0 +1,12 @@
+{{define "content"}}
+<div class="card narrow">
+  <h2>Ganti Password Admin</h2>
+  <form method="post" action="/account">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Password lama <input type="password" name="old" required></label>
+    <label>Password baru <input type="password" name="password" required minlength="8"></label>
+    <label>Ulangi password baru <input type="password" name="password2" required minlength="8"></label>
+    <button class="btn primary">Simpan</button>
+  </form>
+</div>
+{{end}}

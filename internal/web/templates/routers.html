@@ -1,0 +1,17 @@
+{{define "content"}}
+<div class="grid">
+{{range .Routers}}
+  <div class="card router">
+    <h3>{{.Session}}</h3>
+    <p class="muted">{{.Host}}:{{.Port}} · {{.ConnType}}{{with .HotspotName}} · {{.}}{{end}}</p>
+    <div class="row">
+      <a class="btn primary" href="/r/{{.ID}}/">Buka</a>
+      <a class="btn" href="/routers/{{.ID}}/edit">Edit</a>
+      <form method="post" action="/routers/{{.ID}}/delete" class="inline" onsubmit="return confirm('Hapus router {{.Session}} dari aplikasi?')">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn danger">Hapus</button></form>
+    </div>
+  </div>
+{{end}}
+  <a class="card router add" href="/routers/new">➕ Tambah Router</a>
+</div>
+{{end}}

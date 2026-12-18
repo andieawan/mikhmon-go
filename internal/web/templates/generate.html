@@ -1,0 +1,32 @@
+{{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}
+<div class="card narrow wide">
+<h2>Generate User</h2>
+<form method="post" action="{{$r}}/hotspot/generate">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <div class="cols">
+  <div>
+  <label>Jumlah <input name="qty" type="number" min="1" max="2000" value="10" required></label>
+  <label>Server <select name="server"><option value="all">all</option>{{range $d.Servers}}<option>{{index . "name"}}</option>{{end}}</select></label>
+  <label>Mode User <select name="mode"><option value="vc">Username = Password</option><option value="up">Username & Password</option></select></label>
+  <label>Panjang Nama <select name="length"><option>3</option><option>4</option><option selected>5</option><option>6</option><option>7</option><option>8</option></select></label>
+  <label>Prefix <input name="prefix" maxlength="8"></label>
+  <label>Karakter <select name="charset">
+    <option value="lower">Acak abcd</option><option value="upper">Acak ABCD</option><option value="upplow">Acak aBcD</option>
+    <option value="lower1" selected>Acak abcd2345</option><option value="upper1">Acak ABCD2345</option><option value="upplow1">Acak aBcD2345</option>
+    <option value="num">Acak 1234</option></select></label>
+  </div><div>
+  <label>Profile <select name="profile">{{range $d.Profiles}}<option>{{.}}</option>{{end}}</select></label>
+  <label>Time Limit <input name="timelimit" placeholder="[wdhm] mis. 3h, 1d, 4w3d"></label>
+  <label>Data Limit <span class="row"><input name="datalimit" type="number" min="0"><select name="unit"><option>MB</option><option>GB</option></select></span></label>
+  <label>Comment <input name="comment" maxlength="30"></label>
+  <label>Mesin Generate
+    <select name="engine">
+      <option value="api">Lewat API (aman untuk semua versi)</option>
+      <option value="script">Lewat script di router — cepat untuk jumlah besar (ROS v7)</option>
+    </select></label>
+  </div></div>
+  <p class="muted">Time limit sebaiknya lebih kecil dari validity profile.</p>
+  <button class="btn primary">🎟️ Generate</button>
+</form>
+</div>
+{{end}}

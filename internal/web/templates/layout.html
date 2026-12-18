@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}{{with .Router}} · {{.Session}}{{end}} · Mikhmon-Go</title>
+<link rel="stylesheet" href="/static/style.css?v={{ver}}">
+<script src="/static/app.js?v={{ver}}" defer></script>
+</head>
+<body class="{{if .Bare}}bare{{end}}">
+{{if .Bare}}{{template "content" .}}{{else if .Admin}}
+<input type="checkbox" id="navtoggle" hidden>
+<header class="top">
+  <label for="navtoggle" class="burger">☰</label>
+  <a class="brand" href="/">MIKHMON<span>-GO</span></a>
+  <span class="title">{{.Title}}</span>
+  <div class="top-right">
+    {{if .Routers}}
+    <select onchange="if(this.value)location=this.value">
+      <option value="">— pilih router —</option>
+      {{range .Routers}}<option value="/r/{{.ID}}/" {{if $.Router}}{{if eq .ID $.Router.ID}}selected{{end}}{{end}}>{{.Session}}</option>{{end}}
+    </select>{{end}}
+    <form method="post" action="/logout" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn sm">Logout</button></form>
+  </div>
+</header>
+<nav class="side">
+  {{with .Router}}{{$r := printf "/r/%d" .ID}}
+  <div class="side-head">{{if .HotspotName}}{{.HotspotName}}{{else}}{{.Session}}{{end}}</div>
+  <a href="{{$r}}/" class="{{if eq $.Active "dashboard"}}on{{end}}">🏠 Dashboard</a>
+  <div class="grp">Hotspot</div>
+  <a href="{{$r}}/hotspot/users" class="{{if eq $.Active "users"}}on{{end}}">👥 User List</a>
+  <a href="{{$r}}/hotspot/users/add">➕ Tambah User</a>
+  <a href="{{$r}}/hotspot/generate" class="{{if eq $.Active "generate"}}on{{end}}">🎟️ Generate</a>
+  <a href="{{$r}}/hotspot/profiles" class="{{if eq $.Active "profiles"}}on{{end}}">🧾 User Profile</a>
+  <a href="{{$r}}/hotspot/active" class="{{if eq $.Active "active"}}on{{end}}">📶 Hotspot Active</a>
+  <a href="{{$r}}/hotspot/hosts" class="{{if eq $.Active "hosts"}}on{{end}}">💻 Hosts</a>
+  <a href="{{$r}}/hotspot/ipbinding" class="{{if eq $.Active "ipbinding"}}on{{end}}">🔗 IP Bindings</a>
+  <a href="{{$r}}/hotspot/cookies" class="{{if eq $.Active "cookies"}}on{{end}}">🍪 Cookies</a>
+  <div class="grp">PPP</div>
+  <a href="{{$r}}/ppp/secrets" class="{{if eq $.Active "ppp-secrets"}}on{{end}}">🔑 PPP Secrets</a>
+  <a href="{{$r}}/ppp/profiles" class="{{if eq $.Active "ppp-profiles"}}on{{end}}">📋 PPP Profiles</a>
+  <a href="{{$r}}/ppp/active" class="{{if eq $.Active "ppp-active"}}on{{end}}">🟢 PPP Active</a>
+  <a href="{{$r}}/ppp/inactive" class="{{if eq $.Active "ppp-inactive"}}on{{end}}">⚪ PPP Inactive</a>
+  <div class="grp">Lainnya</div>
+  <a href="{{$r}}/report" class="{{if eq $.Active "report"}}on{{end}}">💰 Laporan</a>
+  <a href="{{$r}}/log" class="{{if eq $.Active "log"}}on{{end}}">📜 Log</a>
+  <a href="{{$r}}/dhcp-leases" class="{{if eq $.Active "dhcp"}}on{{end}}">🌐 DHCP Leases</a>
+  <a href="{{$r}}/traffic" class="{{if eq $.Active "traffic"}}on{{end}}">📈 Traffic Monitor</a>
+  <a href="{{$r}}/system/scheduler" class="{{if eq $.Active "scheduler"}}on{{end}}">⏱️ Scheduler</a>
+  <a href="/routers/{{.ID}}/edit">⚙️ Setting Router</a>
+  {{end}}
+  <div class="grp">Aplikasi</div>
+  <a href="/" class="{{if eq .Active "routers"}}on{{end}}">🖧 Daftar Router</a>
+  <a href="/routers/new">➕ Tambah Router</a>
+  <a href="/account" class="{{if eq .Active "account"}}on{{end}}">👤 Akun ({{.Admin}})</a>
+  <div class="ver">v{{ver}}</div>
+</nav>
+<main class="main">
+  {{with .Flash}}<div class="flash">{{.}}</div>{{end}}
+  {{template "content" .}}
+</main>
+{{else}}
+<main class="center">
+  {{with .Flash}}<div class="flash">{{.}}</div>{{end}}
+  {{template "content" .}}
+</main>
+{{end}}
+</body>
+</html>
