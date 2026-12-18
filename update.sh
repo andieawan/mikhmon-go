@@ -8,12 +8,13 @@ export PATH=/usr/local/go/bin:$PATH
 cd "$APP_DIR"
 
 old=$(git rev-parse --short HEAD)
+git checkout -- go.mod go.sum 2>/dev/null || true   # build -mod=mod bisa mengubah go.sum lokal
 git pull --ff-only
 new=$(git rev-parse --short HEAD)
 if [ "$old" = "$new" ] && [ "${1:-}" != "--force" ]; then echo "Sudah versi terbaru ($new)."; exit 0; fi
 
 echo "==> Build $old -> $new"
-CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o "$APP_DIR/$SVC.new" .
+CGO_ENABLED=1 go build -mod=mod -trimpath -ldflags "-s -w" -o "$APP_DIR/$SVC.new" .
 
 echo "==> Backup database"
 systemctl stop $SVC

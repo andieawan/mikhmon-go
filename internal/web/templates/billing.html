@@ -3,7 +3,7 @@
   <div class="tile blue"><b>{{money $cur $d.Got}}</b>Terkumpul {{$d.Month}}</div>
   <div class="tile green"><b>{{money $cur $d.Expect}}</b>Target tagihan</div>
   <div class="tile yellow"><b>{{add (index $d.Counts "belum") (index $d.Counts "telat")}}</b>Belum bayar</div>
-  <div class="tile red"><b>{{add (index $d.Counts "isolir") (index $d.Counts "lewat")}}</b>Diisolir / lewat toleransi</div>
+  <div class="tile red"><b>{{add (index $d.Counts "isolir") (index $d.Counts "lewat")}}</b>Lewat jatuh tempo</div>
 </div>
 
 {{with $d.Edit}}
@@ -13,10 +13,15 @@
   <div><label>Biaya per bulan <input name="fee" type="number" min="0" value="{{printf "%.0f" .Fee}}" required></label>
   <label>Tanggal jatuh tempo (1–31) <input name="due_day" type="number" min="1" max="31" value="{{.DueDay}}"></label></div>
   <div><label>No. WhatsApp <input name="phone" value="{{.Phone}}" placeholder="08xx / 628xx"></label>
-  <label>Catatan <input name="note" value="{{.Note}}"></label>
+  <label>Nama / catatan <input name="note" value="{{.Note}}" placeholder="nama pelanggan untuk pesan WA"></label>
   <label class="chk"><input type="checkbox" name="active" {{if .Active}}checked{{end}}> Aktif ditagih</label>
   <button class="btn primary">{{icon "save"}}Simpan</button> <a class="btn" href="{{$r}}/billing">Batal</a></div>
 </form></div>
+<div class="card"><h3>{{icon "file"}} Log pesan WhatsApp</h3>
+  <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Pelanggan</th><th>Jenis</th><th>Nomor</th><th>Status</th></tr></thead><tbody>
+  {{range $d.WALogs}}<tr><td class="nowrap">{{.At}}</td><td>{{.Secret}}</td><td>{{.Kind}}</td><td>{{.Phone}}</td><td>{{if eq .Status "ok"}}<span class="badge b-lunas">terkirim</span>{{else}}<span class="badge b-isolir" title="{{.Error}}">gagal</span> <span class="muted small">{{.Error}}</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">Belum ada pesan.</td></tr>{{end}}</tbody></table></div>
+</div>
 {{end}}
 
 {{with $d.Pay}}
@@ -28,6 +33,11 @@
   <label>Catatan <input name="note" placeholder="tunai / transfer"></label>
   <button class="btn primary">{{icon "check"}}Simpan pembayaran</button> <a class="btn" href="{{$r}}/billing">Batal</a>
 </form>{{if .Isolated}}<p class="muted">Pelanggan sedang diisolir — isolir otomatis dibuka jika periode = bulan ini.</p>{{end}}</div>
+<div class="card"><h3>{{icon "file"}} Log pesan WhatsApp</h3>
+  <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Pelanggan</th><th>Jenis</th><th>Nomor</th><th>Status</th></tr></thead><tbody>
+  {{range $d.WALogs}}<tr><td class="nowrap">{{.At}}</td><td>{{.Secret}}</td><td>{{.Kind}}</td><td>{{.Phone}}</td><td>{{if eq .Status "ok"}}<span class="badge b-lunas">terkirim</span>{{else}}<span class="badge b-isolir" title="{{.Error}}">gagal</span> <span class="muted small">{{.Error}}</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">Belum ada pesan.</td></tr>{{end}}</tbody></table></div>
+</div>
 {{end}}
 
 {{if $d.HistName}}
@@ -37,11 +47,25 @@
 <td><form method="post" action="{{$r}}/billing/payment/delete" class="inline" onsubmit="return confirm('Hapus catatan pembayaran ini?')"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="secret" value="{{.Secret}}"><button class="linkbtn">hapus</button></form></td></tr>
 {{else}}<tr><td colspan="5" class="empty">Belum ada pembayaran.</td></tr>{{end}}</tbody></table>
 <p><a class="btn" href="{{$r}}/billing">Tutup</a></p></div>
+<div class="card"><h3>{{icon "file"}} Log pesan WhatsApp</h3>
+  <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Pelanggan</th><th>Jenis</th><th>Nomor</th><th>Status</th></tr></thead><tbody>
+  {{range $d.WALogs}}<tr><td class="nowrap">{{.At}}</td><td>{{.Secret}}</td><td>{{.Kind}}</td><td>{{.Phone}}</td><td>{{if eq .Status "ok"}}<span class="badge b-lunas">terkirim</span>{{else}}<span class="badge b-isolir" title="{{.Error}}">gagal</span> <span class="muted small">{{.Error}}</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">Belum ada pesan.</td></tr>{{end}}</tbody></table></div>
+</div>
 {{end}}
+
+<div class="card wa-strip">
+  {{if eq $d.WA.State "connected"}}<span class="badge b-lunas">WhatsApp terhubung</span> <span class="muted small">{{$d.WA.Phone}}{{with $d.WA.Name}} · {{.}}{{end}}</span>
+    <form method="post" action="{{$r}}/billing/wa" class="inline" onsubmit="return confirm('Kirim pengingat WhatsApp ke semua pelanggan yang belum bayar?')">
+      <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="all" value="1"><button class="btn sm primary">Kirim pengingat ke semua yang belum bayar</button></form>
+    {{if $d.Cfg.RemindAuto}}<span class="muted small">· Pengingat otomatis aktif ({{$d.Cfg.RemindFrom}}.00–{{$d.Cfg.RemindTo}}.00)</span>{{else}}<span class="muted small">· Pengingat otomatis belum aktif (lihat Pengaturan)</span>{{end}}
+  {{else}}<span class="badge b-belum">WhatsApp belum terhubung</span> <span class="muted small">Pesan tagihan dikirim otomatis dari aplikasi setelah WhatsApp ditautkan.</span>
+    <a class="btn sm primary" href="/wa">Hubungkan (scan QR)</a>{{end}}
+</div>
 
 <div class="card">
   <div class="row"><b>Periode {{$d.Month}}</b>
-    <form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="check"><button class="btn sm">{{icon "refresh"}}Periksa isolir sekarang</button></form>
+    {{if $d.Cfg.AutoIsolate}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="check"><button class="btn sm">{{icon "refresh"}}Periksa isolir sekarang</button></form>{{end}}
     <input class="tfilter" placeholder="filter…" oninput="filterTable(this)"></div>
   <div class="scroll"><table class="tbl">
   <thead><tr><th>Pelanggan</th><th>Profile</th><th>Online</th><th>Biaya</th><th>Jatuh tempo</th><th>Status</th><th>Terakhir bayar</th><th></th></tr></thead>
@@ -52,11 +76,11 @@
     <td><span class="badge b-{{.Status}}">{{if eq .Status "lunas"}}Lunas{{else if eq .Status "belum"}}Belum bayar{{else if eq .Status "telat"}}Telat{{else if eq .Status "lewat"}}Lewat toleransi{{else if eq .Status "isolir"}}Diisolir{{else}}Nonaktif{{end}}</span></td>
     <td>{{.LastPaid}}</td>
     <td class="nowrap"><a class="btn sm primary" href="{{$r}}/billing?pay={{.Name}}">Bayar</a>
-      {{with .WA}}<a class="btn sm" target="_blank" href="{{.}}">WA</a>{{end}}
+      {{if .WA}}{{if eq $d.WA.State "connected"}}<form method="post" action="{{$r}}/billing/wa" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm">Kirim WA</button></form>{{else}}<a class="btn sm" target="_blank" href="{{.WA}}">WA</a>{{end}}{{end}}
       <a class="btn sm" href="{{$r}}/billing?history={{.Name}}">Riwayat</a>
       <a class="btn sm" href="{{$r}}/billing?edit={{.Name}}">Atur</a>
-      <form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}">
-      {{if .Cust.Isolated}}<input type="hidden" name="act" value="restore"><button class="btn sm">Buka isolir</button>{{else}}<input type="hidden" name="act" value="isolate"><button class="btn sm danger" onclick="return confirm('Isolir {{.Name}} sekarang?')">Isolir</button>{{end}}</form></td>
+      {{if or $d.Cfg.AutoIsolate .Cust.Isolated}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}">
+      {{if .Cust.Isolated}}<input type="hidden" name="act" value="restore"><button class="btn sm">Buka isolir</button>{{else}}<input type="hidden" name="act" value="isolate"><button class="btn sm danger" onclick="return confirm('Isolir {{.Name}} sekarang?')">Isolir</button>{{end}}</form>{{end}}</td>
     {{else}}
     <td colspan="4" class="empty">belum diatur</td>
     <td><a class="btn sm" href="{{$r}}/billing?edit={{.Name}}">Atur tagihan</a></td>
@@ -66,22 +90,36 @@
 
 <div class="cols">
 <div class="card" id="charts" data-charts="{{$d.Charts}}"><h3>Pemasukan tagihan 12 bulan</h3><canvas class="bar" data-key="billing" height="200"></canvas></div>
-<details class="card" {{if not $d.Cfg.AutoIsolate}}open{{end}}><summary>{{icon "settings"}} Pengaturan isolir & pengingat</summary>
+<details class="card"><summary>{{icon "settings"}} Pengaturan tagihan & WhatsApp</summary>
 <form method="post" action="{{$r}}/billing/config">
   <input type="hidden" name="csrf" value="{{.CSRF}}">
-  <label class="chk"><input type="checkbox" name="auto" {{if $d.Cfg.AutoIsolate}}checked{{end}}> Isolir otomatis (diperiksa tiap 10 menit)</label>
-  <label>Toleransi setelah jatuh tempo (hari) <input type="number" name="grace" min="0" max="31" value="{{$d.Cfg.Grace}}"></label>
-  <label>Cara isolir <select name="mode"><option value="profile" {{if eq $d.Cfg.Mode "profile"}}selected{{end}}>Ganti ke profile isolir (disarankan)</option><option value="disable" {{if eq $d.Cfg.Mode "disable"}}selected{{end}}>Nonaktifkan secret</option></select></label>
-  <label>Profile isolir <input name="isolir_profile" list="pprofs" value="{{$d.Cfg.IsolirProfile}}"><datalist id="pprofs">{{range $d.Profiles}}<option value="{{index . "name"}}">{{end}}</datalist></label>
-  <label>Template pesan WA <textarea name="wa_template" rows="3">{{$d.Cfg.WATemplate}}</textarea></label>
-  <p class="muted small">Variabel: {nama} {bulan} {tagihan} {jatuh_tempo}</p>
+  <h3>Pengingat WhatsApp</h3>
+  <label class="chk"><input type="checkbox" name="remind_auto" {{if $d.Cfg.RemindAuto}}checked{{end}}> Kirim pengingat otomatis</label>
+  <div class="cols2">
+    <label>H- sebelum jatuh tempo (0 = tidak) <input type="number" name="remind_before" min="0" max="28" value="{{$d.Cfg.RemindBefore}}"></label>
+    <label>Setelah lewat, ulangi tiap … hari (0 = tidak) <input type="number" name="remind_every" min="0" max="28" value="{{$d.Cfg.RemindEvery}}"></label>
+    <label>Maksimal pengingat setelah lewat <input type="number" name="remind_max" min="0" max="31" value="{{$d.Cfg.RemindMax}}"></label>
+    <label class="chk" style="align-self:end"><input type="checkbox" name="remind_on_due" {{if $d.Cfg.RemindOnDue}}checked{{end}}> Kirim tepat di hari jatuh tempo</label>
+    <label>Kirim mulai jam <input type="number" name="remind_from" min="0" max="23" value="{{$d.Cfg.RemindFrom}}"></label>
+    <label>sampai jam <input type="number" name="remind_to" min="1" max="24" value="{{$d.Cfg.RemindTo}}"></label>
+  </div>
+  <label>Pesan pengingat <textarea name="wa_template" rows="3">{{$d.Cfg.WATemplate}}</textarea></label>
+  <label class="chk"><input type="checkbox" name="receipt_auto" {{if $d.Cfg.ReceiptAuto}}checked{{end}}> Kirim tanda terima otomatis saat pembayaran dicatat</label>
+  <label>Pesan tanda terima <textarea name="receipt_template" rows="2">{{$d.Cfg.ReceiptTemplate}}</textarea></label>
+  <p class="muted small">Variabel: {nama} (catatan pelanggan, atau user bila kosong) {user} {bulan} {tagihan} {jumlah} {jatuh_tempo}</p>
+  <details class="adv"><summary class="muted small">Isolir otomatis (opsional, saat ini {{if $d.Cfg.AutoIsolate}}AKTIF{{else}}nonaktif{{end}})</summary>
+    <label class="chk"><input type="checkbox" name="auto" {{if $d.Cfg.AutoIsolate}}checked{{end}}> Isolir otomatis pelanggan yang lewat toleransi</label>
+    <label>Toleransi setelah jatuh tempo (hari) <input type="number" name="grace" min="0" max="31" value="{{$d.Cfg.Grace}}"></label>
+    <label>Cara isolir <select name="mode"><option value="profile" {{if eq $d.Cfg.Mode "profile"}}selected{{end}}>Ganti ke profile isolir</option><option value="disable" {{if eq $d.Cfg.Mode "disable"}}selected{{end}}>Nonaktifkan secret</option></select></label>
+    <label>Profile isolir <input name="isolir_profile" list="pprofs" value="{{$d.Cfg.IsolirProfile}}"><datalist id="pprofs">{{range $d.Profiles}}<option value="{{index . "name"}}">{{end}}</datalist></label>
+  </details>
   <button class="btn primary">Simpan</button>
 </form>
-<p class="muted small">Contoh membuat profile isolir (pelanggan tetap tersambung tapi hanya bisa membuka halaman pemberitahuan):</p>
-<pre class="err" style="color:#cfe3ff">/ip pool add name=pool-isolir ranges=10.99.0.2-10.99.0.254
-/ppp profile add name=isolir local-address=10.99.0.1 remote-address=pool-isolir address-list=isolir rate-limit=128k/128k
-/ip firewall filter add chain=forward src-address-list=isolir protocol=udp dst-port=53 action=accept comment=isolir
-/ip firewall filter add chain=forward src-address-list=isolir action=drop comment=isolir</pre>
 </details>
+</div>
+<div class="card"><h3>{{icon "file"}} Log pesan WhatsApp</h3>
+  <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Pelanggan</th><th>Jenis</th><th>Nomor</th><th>Status</th></tr></thead><tbody>
+  {{range $d.WALogs}}<tr><td class="nowrap">{{.At}}</td><td>{{.Secret}}</td><td>{{.Kind}}</td><td>{{.Phone}}</td><td>{{if eq .Status "ok"}}<span class="badge b-lunas">terkirim</span>{{else}}<span class="badge b-isolir" title="{{.Error}}">gagal</span> <span class="muted small">{{.Error}}</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">Belum ada pesan.</td></tr>{{end}}</tbody></table></div>
 </div>
 {{end}}

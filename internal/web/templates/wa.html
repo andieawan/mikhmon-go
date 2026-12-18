@@ -1,0 +1,42 @@
+{{define "content"}}{{$d := .Data}}{{$s := $d.St}}
+<div class="cols">
+<div class="card" id="wabox" data-state="{{$s.State}}">
+  <h3>{{icon "wifi"}} Status WhatsApp</h3>
+  {{if eq $s.State "connected"}}
+    <p><span class="badge b-lunas">Terhubung</span> <b>+{{$s.Phone}}</b>{{with $s.Name}} · {{.}}{{end}}</p>
+    <p class="muted small">Pesan tagihan & tanda terima dikirim dari nomor ini. Jangan hapus "Mikhmon-Go" dari Perangkat tertaut di HP.</p>
+    <form method="post" action="/wa/action" class="row" onsubmit="return confirm('Putuskan WhatsApp dari aplikasi?')"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="logout"><button class="btn danger">{{icon "logout"}}Putuskan</button></form>
+  {{else if eq $s.State "qr"}}
+    <p class="muted">Buka WhatsApp di HP → <b>Perangkat tertaut</b> → <b>Tautkan perangkat</b>, lalu scan QR ini. QR diperbarui otomatis.</p>
+    {{if $d.Code}}<div class="paircode">{{$d.Code}}</div><p class="muted small">Masukkan kode ini di HP: Perangkat tertaut → Tautkan dengan nomor telepon.</p>
+    {{else}}<img id="waqr" class="waqr" src="/wa/qr.png" alt="QR WhatsApp">{{end}}
+    <p class="muted small" id="wamsg">Menunggu scan…</p>
+  {{else if eq $s.State "connecting"}}
+    <p><span class="badge b-belum">Menghubungkan…</span></p><p class="muted small" id="wamsg">Sedang tersambung ke server WhatsApp.</p>
+  {{else}}
+    <p><span class="badge b-nonaktif">Belum terhubung</span></p>
+    {{with $s.Error}}<p class="muted small" style="color:var(--bad)">{{.}}</p>{{end}}
+    <form method="post" action="/wa/action"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="connect">
+      <button class="btn primary">{{icon "qr"}}Hubungkan (tampilkan QR)</button></form>
+    <details class="adv" style="margin-top:14px"><summary class="muted small">Tidak bisa scan? Tautkan dengan kode</summary>
+      <form method="post" action="/wa/action" class="row"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="pair">
+        <input name="phone" placeholder="Nomor WA, mis. 0812xxxx" required><button class="btn">Buat kode</button></form></details>
+  {{end}}
+</div>
+<div class="card">
+  <h3>{{icon "check"}} Kirim pesan tes</h3>
+  <form method="post" action="/wa/action"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="test">
+    <label>Nomor tujuan <input name="phone" placeholder="0812xxxx" required></label>
+    <label>Pesan <textarea name="text" rows="3" required>Tes pesan dari Mikhmon-Go.</textarea></label>
+    <button class="btn" {{if ne $s.State "connected"}}disabled{{end}}>Kirim</button></form>
+  <div class="info small" style="margin-top:14px"><b>Penting:</b> fitur ini memakai WhatsApp Web (tidak resmi). Pakai nomor khusus usaha,
+    hindari kirim massal ke nomor yang tidak menyimpan kontak Anda. Aplikasi memberi jeda 6–15 detik antar pesan untuk mengurangi risiko diblokir.</div>
+</div>
+</div>
+<div class="card"><h3>{{icon "file"}} Log pesan terakhir</h3>
+  <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Router</th><th>Pelanggan</th><th>Jenis</th><th>Nomor</th><th>Status</th></tr></thead><tbody>
+  {{range $d.Logs}}<tr><td class="nowrap">{{.At}}</td><td>{{index $d.Names .RouterID}}</td><td>{{.Secret}}</td><td>{{.Kind}}</td><td>{{.Phone}}</td>
+    <td>{{if eq .Status "ok"}}<span class="badge b-lunas">terkirim</span>{{else}}<span class="badge b-isolir">gagal</span> <span class="muted small">{{.Error}}</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Belum ada pesan.</td></tr>{{end}}</tbody></table></div>
+</div>
+{{end}}

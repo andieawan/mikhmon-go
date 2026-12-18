@@ -29,7 +29,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.4.2"
+const Version = "0.5.0"
 
 type Server struct {
 	st       *store.Store
@@ -40,6 +40,7 @@ type Server struct {
 	fails    map[string]*failInfo // pembatas percobaan login per IP
 	pool     *pool
 	cache    memCache
+	wa       Messenger
 }
 
 type session struct {
@@ -379,6 +380,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /templates/logo", s.auth(s.logoUpload))
 	mux.HandleFunc("GET /logo", s.auth(s.logo))
 
+	mux.HandleFunc("GET /wa", s.auth(s.waPage))
+	mux.HandleFunc("GET /wa/status", s.auth(s.waStatusJSON))
+	mux.HandleFunc("GET /wa/qr.png", s.auth(s.waQR))
+	mux.HandleFunc("POST /wa/action", s.auth(s.waAction))
+
 	mux.HandleFunc("GET /routers/new", s.auth(s.routerForm))
 	mux.HandleFunc("GET /routers/{id}/edit", s.auth(s.routerForm))
 	mux.HandleFunc("POST /routers/save", s.auth(s.routerSave))
@@ -436,6 +442,7 @@ func (s *Server) Handler() http.Handler {
 	r("POST /billing/pay", s.billingPay)
 	r("POST /billing/payment/delete", s.billingPaymentDelete)
 	r("POST /billing/action", s.billingAction)
+	r("POST /billing/wa", s.billingWA)
 	r("GET /report", s.report)
 	r("GET /report/csv", s.reportCSV)
 	r("POST /report/remove", s.reportRemove)

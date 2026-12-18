@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"mikhmon-go/internal/store"
+	"mikhmon-go/internal/wa"
 	"mikhmon-go/internal/web"
 )
 
@@ -59,6 +60,11 @@ func main() {
 	srv, err := web.New(st)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if m, err := wa.Open(st.DataDir()); err != nil {
+		log.Printf("WhatsApp tidak aktif: %v", err)
+	} else {
+		srv.SetMessenger(m)
 	}
 	hs := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 5 * time.Minute}
 	go func() {

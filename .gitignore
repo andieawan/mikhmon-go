@@ -2,3 +2,4 @@
 /mikhmon-go
 *.db
 *.db-*
+go.local.*

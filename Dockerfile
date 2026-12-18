@@ -1,12 +1,12 @@
 # syntax=docker/dockerfile:1
 # Image OCI Mikhmon-Go — bisa dipakai Proxmox VE 9.1+ (CT dari image OCI), Docker, atau Podman.
-FROM golang:1.24-alpine AS build
+FROM golang:1-alpine AS build
 RUN apk add --no-cache build-base
 WORKDIR /src
 COPY go.mod go.sum ./
-RUN go mod download
+RUN go mod download || true
 COPY . .
-RUN CGO_ENABLED=1 go build -trimpath -tags "sqlite_omit_load_extension timetzdata" -ldflags "-s -w" -o /out/mikhmon-go .
+RUN CGO_ENABLED=1 go build -mod=mod -trimpath -tags "sqlite_omit_load_extension timetzdata" -ldflags "-s -w" -o /out/mikhmon-go .
 
 FROM alpine:3.22
 RUN apk add --no-cache ca-certificates tzdata && mkdir -p /data

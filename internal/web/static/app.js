@@ -105,5 +105,11 @@ document.addEventListener('DOMContentLoaded',()=>{
   const tf=$('#tplform');
   if(tf){$('#btnprev').onclick=async()=>{const r=await fetch('/templates/preview',{method:'POST',body:new FormData(tf)});const html=await r.text();
     if(!r.ok){toast('Template galat: '+html,'err');return}const w=window.open('','preview');w.document.open();w.document.write(html);w.document.close()}}
+  // halaman WhatsApp: perbarui QR & status otomatis
+  const wb=$('#wabox');
+  if(wb&&(wb.dataset.state==='qr'||wb.dataset.state==='connecting')){
+    setInterval(async()=>{try{const r=await fetch('/wa/status');const j=await r.json();
+      if(j.state!==wb.dataset.state){location.reload();return}
+      const img=$('#waqr');if(img&&j.qr)img.src='/wa/qr.png?t='+Date.now()}catch(e){}},3000)}
   drawCharts();let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(drawCharts,150)});
 });

@@ -14,6 +14,11 @@ CREATE TABLE IF NOT EXISTS billing_payments (
   id INTEGER PRIMARY KEY, router_id INTEGER NOT NULL, secret TEXT NOT NULL, period TEXT NOT NULL,
   amount REAL NOT NULL, paid_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP, note TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS idx_pay ON billing_payments(router_id, period);
+CREATE TABLE IF NOT EXISTS wa_log (
+  id INTEGER PRIMARY KEY, router_id INTEGER NOT NULL DEFAULT 0, secret TEXT NOT NULL DEFAULT '', period TEXT NOT NULL DEFAULT '',
+  kind TEXT NOT NULL, phone TEXT NOT NULL, status TEXT NOT NULL, error TEXT NOT NULL DEFAULT '', day TEXT NOT NULL,
+  at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
+CREATE INDEX IF NOT EXISTS idx_walog ON wa_log(router_id, secret, period, kind, day);
 `
 
 // BillingConfig pengaturan tagihan per router.
@@ -23,11 +28,24 @@ type BillingConfig struct {
 	Mode          string `json:"mode"`           // profile | disable
 	IsolirProfile string `json:"isolir_profile"` // nama PPP profile isolir
 	WATemplate    string `json:"wa_template"`
+
+	// pengingat otomatis lewat WhatsApp Web
+	RemindAuto      bool   `json:"remind_auto"`
+	RemindBefore    int    `json:"remind_before"` // H-n sebelum jatuh tempo (0 = tidak)
+	RemindOnDue     bool   `json:"remind_on_due"` // tepat di hari jatuh tempo
+	RemindEvery     int    `json:"remind_every"`  // setelah lewat: tiap n hari (0 = tidak)
+	RemindMax       int    `json:"remind_max"`    // batas pengingat setelah lewat per bulan
+	RemindFrom      int    `json:"remind_from"`   // jam mulai kirim
+	RemindTo        int    `json:"remind_to"`     // jam selesai kirim
+	ReceiptAuto     bool   `json:"receipt_auto"`  // kirim tanda terima saat pembayaran dicatat
+	ReceiptTemplate string `json:"receipt_template"`
 }
 
 func (s *Store) BillingConfig(routerID int64) BillingConfig {
 	c := BillingConfig{Grace: 3, Mode: "profile", IsolirProfile: "isolir",
-		WATemplate: "Yth. {nama}, tagihan internet bulan {bulan} sebesar {tagihan} jatuh tempo tanggal {jatuh_tempo}. Terima kasih."}
+		WATemplate:   "Yth. {nama}, tagihan internet bulan {bulan} sebesar {tagihan} jatuh tempo tanggal {jatuh_tempo}. Terima kasih.",
+		RemindBefore: 3, RemindOnDue: true, RemindEvery: 3, RemindMax: 3, RemindFrom: 8, RemindTo: 20,
+		ReceiptTemplate: "Terima kasih {nama}, pembayaran internet bulan {bulan} sebesar {jumlah} sudah kami terima."}
 	json.Unmarshal([]byte(s.Setting(fmt.Sprintf("billing:%d", routerID), "{}")), &c)
 	return c
 }
@@ -152,6 +170,53 @@ func (s *Store) MonthlyBillingIncome(routerID int64) map[string]float64 {
 		var v float64
 		rows.Scan(&p, &v)
 		out[p] = v
+	}
+	return out
+}
+
+// ---------- log WhatsApp ----------
+
+type WALog struct {
+	ID                                             int64
+	RouterID                                       int64
+	Secret, Period, Kind, Phone, Status, Error, At string
+}
+
+func (s *Store) AddWALog(l WALog, day string) {
+	s.db.Exec(`INSERT INTO wa_log(router_id,secret,period,kind,phone,status,error,day) VALUES(?,?,?,?,?,?,?,?)`,
+		l.RouterID, l.Secret, l.Period, l.Kind, l.Phone, l.Status, l.Error, day)
+}
+
+// WASentCount: jumlah pesan terkirim (status ok) untuk secret+period+kind; day != "" membatasi ke hari itu.
+func (s *Store) WASentCount(routerID int64, secret, period, kind, day string) int {
+	q := `SELECT COUNT(*) FROM wa_log WHERE router_id=? AND secret=? AND period=? AND kind=? AND status='ok'`
+	args := []any{routerID, secret, period, kind}
+	if day != "" {
+		q += ` AND day=?`
+		args = append(args, day)
+	}
+	var n int
+	s.db.QueryRow(q, args...).Scan(&n)
+	return n
+}
+
+func (s *Store) WALogs(routerID int64, limit int) []WALog {
+	q := `SELECT id,router_id,secret,period,kind,phone,status,error,at FROM wa_log`
+	args := []any{}
+	if routerID > 0 {
+		q += ` WHERE router_id=?`
+		args = append(args, routerID)
+	}
+	rows, err := s.db.Query(q+` ORDER BY id DESC LIMIT ?`, append(args, limit)...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []WALog
+	for rows.Next() {
+		var l WALog
+		rows.Scan(&l.ID, &l.RouterID, &l.Secret, &l.Period, &l.Kind, &l.Phone, &l.Status, &l.Error, &l.At)
+		out = append(out, l)
 	}
 	return out
 }

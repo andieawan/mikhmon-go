@@ -3,6 +3,7 @@ package web
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"mikhmon-go/internal/store"
+	"mikhmon-go/internal/wa"
 )
 
 // fakeRouter: tiruan REST API RouterOS v7 sederhana (in-memory).
@@ -578,5 +580,78 @@ func TestBatchCounts(t *testing.T) {
 	if !strings.Contains(h, "vc-174-12.06.24-123 Rp1000 [5]") || !strings.Contains(h, "vc-828-01.29.25-hbdfgs Harian [2]") ||
 		strings.Index(h, "vc-828-01.29.25-hbdfgs Harian") > strings.Index(h, "vc-174-12.06.24-123 Rp1000") || !strings.Contains(h, "<b>2 user</b>") {
 		t.Fatalf("daftar batch salah:\n%s", h)
+	}
+}
+
+// fakeWA: WhatsApp tiruan untuk tes.
+type fakeWA struct {
+	mu   sync.Mutex
+	sent []string
+}
+
+func (f *fakeWA) Status() wa.Status               { return wa.Status{State: "connected", Phone: "6281111"} }
+func (f *fakeWA) Login() error                    { return nil }
+func (f *fakeWA) PairCode(string) (string, error) { return "ABCD-EFGH", nil }
+func (f *fakeWA) Logout() error                   { return nil }
+func (f *fakeWA) Connected() bool                 { return true }
+func (f *fakeWA) Send(_ context.Context, phone, text string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sent = append(f.sent, wa.NormalizePhone(phone)+": "+text)
+	return nil
+}
+
+func TestBillingWhatsApp(t *testing.T) {
+	fake := newFake() // jam router: 2026-12-18 15:20
+	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*S1", "name": "budi", "profile": "10M"}, {".id": "*S2", "name": "siti", "profile": "10M"}, {".id": "*S3", "name": "andi", "profile": "10M"}}
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	st.CreateAdmin("admin", "rahasia123")
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "x", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp"})
+	cfg := st.BillingConfig(1)
+	cfg.RemindAuto, cfg.ReceiptAuto, cfg.RemindFrom, cfg.RemindTo = true, true, 0, 24
+	st.SaveBillingConfig(1, cfg)
+	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "budi", Fee: 150000, DueDay: 21, Phone: "0812-111", Note: "Pak Budi", Active: true}) // H-3
+	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "siti", Fee: 100000, DueDay: 25, Phone: "0813222", Active: true})                    // H-7: tidak
+	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "andi", Fee: 100000, DueDay: 15, Phone: "0814333", Active: true})                    // lewat 3 hari
+	app, _ := New(st)
+	fw := &fakeWA{}
+	app.SetMessenger(fw)
+	rt, _ := st.Router(1)
+	c, rel, err := app.pool.acquire(rt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := app.runReminders(rt, c)
+	n2 := app.runReminders(rt, c) // hari yang sama: tidak dobel
+	rel()
+	if n != 2 || n2 != 0 || len(fw.sent) != 2 || !strings.Contains(strings.Join(fw.sent, "|"), "62812111: Yth. Pak Budi, tagihan internet bulan Desember 2026 sebesar Rp 150.000 jatuh tempo tanggal 21/12/2026") {
+		t.Fatalf("pengingat salah (%d,%d): %v", n, n2, fw.sent)
+	}
+	ts := httptest.NewServer(app.Handler())
+	defer ts.Close()
+	jar, _ := cookiejar.New(nil)
+	cl := &http.Client{Jar: jar}
+	cl.PostForm(ts.URL+"/login", url.Values{"username": {"admin"}, "password": {"rahasia123"}})
+	resp, _ := cl.Get(ts.URL + "/r/1/billing")
+	b, _ := io.ReadAll(resp.Body)
+	csrf := csrfRe.FindStringSubmatch(string(b))[1]
+	if !strings.Contains(string(b), "WhatsApp terhubung") || !strings.Contains(string(b), "Kirim WA") || strings.Contains(string(b), ">Isolir<") {
+		t.Fatalf("halaman tagihan WA salah")
+	}
+	cl.PostForm(ts.URL+"/r/1/billing/pay", url.Values{"csrf": {csrf}, "secret": {"siti"}, "period": {"2026-12"}, "amount": {"100000"}})
+	time.Sleep(200 * time.Millisecond)
+	fw.mu.Lock()
+	last := fw.sent[len(fw.sent)-1]
+	fw.mu.Unlock()
+	if !strings.Contains(last, "62813222: Terima kasih siti, pembayaran internet bulan Desember 2026 sebesar Rp 100.000") {
+		t.Fatalf("tanda terima salah: %s", last)
+	}
+	if logs := st.WALogs(1, 10); len(logs) != 3 {
+		t.Fatalf("log WA harus 3, dapat %d", len(logs))
 	}
 }

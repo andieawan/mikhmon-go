@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -135,7 +136,8 @@ func (s *Server) billingWorker() {
 	for {
 		rs, _ := s.st.Routers()
 		for _, rt := range rs {
-			if !s.st.BillingConfig(rt.ID).AutoIsolate || len(s.st.Customers(rt.ID)) == 0 {
+			cfg := s.st.BillingConfig(rt.ID)
+			if (!cfg.AutoIsolate && !cfg.RemindAuto) || len(s.st.Customers(rt.ID)) == 0 {
 				continue
 			}
 			c, release, err := s.pool.acquire(rt)
@@ -144,9 +146,10 @@ func (s *Server) billingWorker() {
 				continue
 			}
 			iso, res, errs := s.checkBilling(rt, c)
+			sent := s.runReminders(rt, c)
 			release()
-			if iso+res > 0 || len(errs) > 0 {
-				log.Printf("tagihan %s: %d diisolir, %d dibuka, galat: %v", rt.Session, iso, res, errs)
+			if iso+res+sent > 0 || len(errs) > 0 {
+				log.Printf("tagihan %s: %d diisolir, %d dibuka, %d pengingat WA, galat: %v", rt.Session, iso, res, sent, errs)
 			}
 		}
 		time.Sleep(10 * time.Minute)
@@ -263,6 +266,8 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	}
 	profs, _ := c.Print("/ppp/profile", nil, "name")
 	data["Profiles"] = profs
+	data["WA"] = s.waStatus()
+	data["WALogs"] = s.st.WALogs(rt.ID, 30)
 	s.render(w, r, "billing", &Page{Title: "Tagihan PPPoE", Router: rt, Active: "billing", Data: data})
 }
 
@@ -271,17 +276,31 @@ func (s *Server) billingConfigSave(w http.ResponseWriter, r *http.Request, rt *s
 	if g < 0 {
 		g = 0
 	}
-	cfg := store.BillingConfig{AutoIsolate: r.FormValue("auto") == "on", Grace: g, Mode: r.FormValue("mode"),
-		IsolirProfile: strings.TrimSpace(r.FormValue("isolir_profile")), WATemplate: strings.TrimSpace(r.FormValue("wa_template"))}
+	num := func(k string, def, lo, hi int) int {
+		n, err := strconv.Atoi(r.FormValue(k))
+		if err != nil || n < lo || n > hi {
+			return def
+		}
+		return n
+	}
+	cfg := s.st.BillingConfig(rt.ID)
+	cfg.AutoIsolate, cfg.Grace, cfg.Mode = r.FormValue("auto") == "on", g, r.FormValue("mode")
+	cfg.IsolirProfile, cfg.WATemplate = strings.TrimSpace(r.FormValue("isolir_profile")), strings.TrimSpace(r.FormValue("wa_template"))
+	cfg.RemindAuto, cfg.RemindOnDue, cfg.ReceiptAuto = r.FormValue("remind_auto") == "on", r.FormValue("remind_on_due") == "on", r.FormValue("receipt_auto") == "on"
+	cfg.RemindBefore, cfg.RemindEvery, cfg.RemindMax = num("remind_before", 0, 0, 28), num("remind_every", 0, 0, 28), num("remind_max", 3, 0, 31)
+	cfg.RemindFrom, cfg.RemindTo = num("remind_from", 8, 0, 23), num("remind_to", 20, 1, 24)
+	if t := strings.TrimSpace(r.FormValue("receipt_template")); t != "" {
+		cfg.ReceiptTemplate = t
+	}
 	if cfg.Mode != "disable" {
 		cfg.Mode = "profile"
 	}
-	if cfg.Mode == "profile" && cfg.IsolirProfile == "" {
+	if cfg.AutoIsolate && cfg.Mode == "profile" && cfg.IsolirProfile == "" {
 		s.flash(r, "Nama profile isolir wajib diisi untuk mode ganti profile.")
 		redirect(w, r, rpath(rt, "/billing"))
 		return
 	}
-	if cfg.Mode == "profile" {
+	if cfg.AutoIsolate && cfg.Mode == "profile" {
 		if l, err := c.Print("/ppp/profile", map[string]string{"name": cfg.IsolirProfile}, ".id"); err == nil && len(l) == 0 {
 			s.flash(r, "⚠️ Profile PPP '"+cfg.IsolirProfile+"' belum ada di router. Buat dulu (lihat petunjuk), pengaturan tetap disimpan.")
 		}
@@ -338,6 +357,16 @@ func (s *Server) billingPay(w http.ResponseWriter, r *http.Request, rt *store.Ro
 		return
 	}
 	msg := fmt.Sprintf("Pembayaran %s periode %s sebesar %s tercatat.", name, period, fmtMoney(rt.Currency, amount))
+	if cfg := s.st.BillingConfig(rt.ID); cfg.ReceiptAuto && cu.Phone != "" && s.wa != nil && s.wa.Connected() {
+		pt, _ := time.Parse("2006-01", period)
+		text := billMsg(cfg.ReceiptTemplate, rt, cu, pt, dueDate(pt, cu.DueDay), amount)
+		go func(rt store.Router, cu store.Customer) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			s.sendBill(ctx, &rt, &cu, "terima", period, text)
+		}(*rt, *cu)
+		msg += " Tanda terima dikirim via WhatsApp."
+	}
 	if cu.Isolated && period == s.rnow(rt, c).Format("2006-01") {
 		if err := s.restore(c, cu); err != nil {
 			msg += " Gagal membuka isolir: " + err.Error()

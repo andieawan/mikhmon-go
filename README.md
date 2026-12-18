@@ -15,7 +15,8 @@ Panel web untuk mengelola **Hotspot & PPP MikroTik** — penulisan ulang [Mikhmo
 | Hotspot | User list (filter profile/batch/cari/expired), tambah, **edit**, enable/disable, reset counter, hapus, hapus per batch, **hapus semua user expired**, kolom tanggal expired, cetak voucher |
 | Quick Print | Preset generate (jumlah, profile, karakter, template, QR) — **sekali klik langsung generate & cetak** |
 | Halaman login hotspot | Generator `login.html`, `status.html`, `logout.html`, `alogin.html`, `md5.js` (CHAP, tab voucher/member, daftar harga dari profile, tombol WA, login otomatis dari QR) — preview & unduh ZIP |
-| Tagihan PPPoE | Biaya & jatuh tempo per pelanggan, catat pembayaran, status lunas/telat, **isolir otomatis** (ganti profile isolir / nonaktifkan) dan **buka otomatis** saat lunas, link pengingat WhatsApp, grafik pemasukan |
+| WhatsApp | **WhatsApp Web tertanam**: scan QR sekali dari menu WhatsApp (atau kode tautan), pengingat tagihan otomatis (H-n, hari H, setelah lewat), tanda terima pembayaran, kirim manual/massal, log pesan |
+| Tagihan PPPoE | Biaya & jatuh tempo per pelanggan, catat pembayaran, status lunas/telat, pengingat & tanda terima via WhatsApp, **isolir otomatis opsional** (ganti profile isolir / nonaktifkan) dan buka otomatis saat lunas, grafik pemasukan |
 | Generate | Mode user=password / user & password, prefix, panjang, jenis karakter, time & data limit; mesin **API** atau **script di router** (cepat, ROS v7) |
 | User Profile | Harga, harga jual, validity, mode expired (remove/notice ± record), lock MAC; script on-login & scheduler expired **kompatibel ROS v6 & v7**; tombol **perbarui script semua profile lama ke v7** |
 | Template voucher | Tempel langsung **template Mikhmon (PHP)** — dikonversi otomatis; editor + preview, template default, upload logo (`$logo`), **QR code login** (`$qrcode`, `$qrimg`) |

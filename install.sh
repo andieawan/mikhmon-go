@@ -3,7 +3,7 @@
 set -euo pipefail
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 SVC=mikhmon-go
-GO_MIN="1.24"
+GO_MIN="1.26"
 
 [ "$(id -u)" -eq 0 ] || { echo "Jalankan sebagai root (sudo ./install.sh)"; exit 1; }
 
@@ -28,7 +28,7 @@ export PATH=/usr/local/go/bin:$PATH
 
 echo "==> Build aplikasi"
 cd "$APP_DIR"
-CGO_ENABLED=1 go build -trimpath -ldflags "-s -w" -o "$APP_DIR/$SVC" .
+CGO_ENABLED=1 go build -mod=mod -trimpath -ldflags "-s -w" -o "$APP_DIR/$SVC" .
 
 echo "==> User & folder data"
 id -u mikhmon >/dev/null 2>&1 || useradd --system --home-dir "$APP_DIR/data" --shell /usr/sbin/nologin mikhmon
