@@ -297,6 +297,11 @@ func TestCustomTemplatePrint(t *testing.T) {
 		!strings.Contains(h, " [2]") || !strings.Contains(h, "Rp 1.000") || !strings.Contains(h, "8h") || strings.Contains(h, "<?") {
 		t.Fatalf("cetak template custom salah (%d):\n%s", resp.StatusCode, h)
 	}
+	resp, _ = cl.Get(ts.URL + "/r/1/hotspot/print?tpl=default&qr=yes&comment=" + url.QueryEscape("vc-934-12.25.24-jk"))
+	b, _ = io.ReadAll(resp.Body)
+	if strings.Count(string(b), "data:image/png;base64,") != 2 {
+		t.Fatal("QR harus muncul di template default")
+	}
 	for _, p := range []string{"/templates", "/templates?name=kecil", "/templates/preview?name=kecil", "/logo"} {
 		if r, _ := cl.Get(ts.URL + p); r.StatusCode != 200 {
 			t.Fatalf("%s -> %d", p, r.StatusCode)

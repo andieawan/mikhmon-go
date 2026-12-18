@@ -41,3 +41,22 @@ func TestUnsupported(t *testing.T) {
 		t.Fatal("harus error")
 	}
 }
+
+func TestQRVars(t *testing.T) {
+	tp, err := Compile("q", `<?php if ($qr == "yes") { ?><td><?= $qrcode ?></td><img src="<?= $qrimg; ?>"><?php } ?>`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	img, err := QR("http://hotspot.net/login?username=a&password=a", 256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := RenderAll(tp, []map[string]any{{"qr": "yes", "qrimg": img, "qrcode": QRTag("x")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := string(out)
+	if strings.Count(h, "data:image/png;base64,") != 2 || strings.Contains(h, "ZgotmplZ") || !strings.Contains(h, `class="qrcode"`) {
+		t.Fatalf("QR salah: %.300s", h)
+	}
+}

@@ -30,6 +30,8 @@ func TestDemo(t *testing.T) {
 	src, _ := os.ReadFile("../../voucher-templates/mikhmon-kecil.html")
 	st.SaveTemplate("mikhmon-kecil", string(src))
 	st.SetSetting("voucher_tpl", "mikhmon-kecil")
+	src2, _ := os.ReadFile("../../voucher-templates/mikhmon-kecil-qr.html")
+	st.SaveTemplate("mikhmon-kecil-qr", string(src2))
 	app, _ := New(st)
 	http.ListenAndServe("127.0.0.1:8099", app.Handler())
 }

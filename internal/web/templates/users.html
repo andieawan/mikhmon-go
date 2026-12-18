@@ -14,7 +14,8 @@
     <a class="btn primary" href="{{$r}}/hotspot/users/add">➕ Tambah</a>
     <a class="btn" href="{{$r}}/hotspot/generate">🎟️ Generate</a>
     {{if $d.Comment}}<select id="tplsel">{{range $d.Templates}}<option {{if eq . $d.DefTpl}}selected{{end}}>{{.}}</option>{{end}}</select>
-    <a class="btn" target="_blank" href="{{$r}}/hotspot/print?comment={{$d.Comment}}" onclick="this.href=this.href.split('&tpl=')[0]+'&tpl='+encodeURIComponent(document.getElementById('tplsel').value)">🖨️ Cetak batch</a>{{end}}
+    <a class="btn" target="_blank" href="{{$r}}/hotspot/print?comment={{$d.Comment}}" onclick="this.href=this.href.split('&tpl=')[0]+'&tpl='+encodeURIComponent(document.getElementById('tplsel').value)+(document.getElementById('qrchk').checked?'&qr=yes':'')">🖨️ Cetak batch</a>
+    <label class="chk inline-chk"><input type="checkbox" id="qrchk"> QR</label>{{end}}
   </form>
 </div>
 <form method="post" action="{{$r}}/hotspot/users/action" class="card">
@@ -42,7 +43,7 @@
       <td>{{bytes (index . "bytes-in")}} / {{bytes (index . "bytes-out")}}</td>
       <td>{{index . "limit-uptime"}} {{bytes (index . "limit-bytes-total")}}</td>
       <td>{{index . "comment"}}</td>
-      <td><a target="_blank" href="{{$r}}/hotspot/print?user={{index . "name"}}">🖨️</a></td>
+      <td class="nowrap"><a target="_blank" title="Cetak" href="{{$r}}/hotspot/print?user={{index . "name"}}">🖨️</a> <a target="_blank" title="Cetak + QR" href="{{$r}}/hotspot/print?user={{index . "name"}}&qr=yes">🔳</a></td>
     </tr>
     {{else}}<tr><td colspan="10" class="muted">Tidak ada user.</td></tr>{{end}}
     </tbody></table></div>

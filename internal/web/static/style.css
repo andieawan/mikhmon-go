@@ -46,3 +46,5 @@ html:has(body.bare){background:#fff}.grid4{margin-bottom:14px}.brand{white-space
 @media (max-width:860px){.top{gap:8px}.top-right select{max-width:130px}.grid3{gap:10px}}
 textarea{display:block;width:100%;margin-top:4px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:#20252d;color:var(--fg);font:12px/1.4 ui-monospace,Consolas,monospace}
 code{background:#20252d;padding:1px 4px;border-radius:3px;font-size:12px}
+.vqr{width:72px;height:72px;image-rendering:pixelated;display:block;margin:4px auto 0}.vgrid.small .vqr{width:54px;height:54px}
+label.inline-chk{display:inline-flex;margin:0;color:var(--fg)}

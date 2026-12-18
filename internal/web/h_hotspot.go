@@ -433,6 +433,15 @@ func generateViaScript(c ros.Client, o ros.GenOpts) error {
 type voucher struct {
 	User, Pass, Profile, Validity, Price, TimeLimit, DataLimit, Comment string
 	UserEqPass                                                          bool
+	QR                                                                  template.URL
+}
+
+// loginURL: isi QR. Tanpa DNS name, QR hanya berisi kode/username.
+func loginURL(dns, user, pass string) string {
+	if dns == "" {
+		return user
+	}
+	return "http://" + dns + "/login?username=" + url.QueryEscape(user) + "&password=" + url.QueryEscape(pass)
 }
 
 func (s *Server) printVouchers(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
@@ -459,6 +468,7 @@ func (s *Server) printVouchers(w http.ResponseWriter, r *http.Request, rt *store
 	}
 	var vs []voucher
 	var data []map[string]any
+	withQR := q.Get("qr") == "yes"
 	for i, u := range users {
 		m := metas[u["profile"]]
 		price := ""
@@ -480,13 +490,22 @@ func (s *Server) printVouchers(w http.ResponseWriter, r *http.Request, rt *store
 		if strings.HasPrefix(u["comment"], "vc-") || (u["name"] == u["password"] && !strings.HasPrefix(u["comment"], "up-")) {
 			mode = "vc"
 		}
-		vs = append(vs, voucher{User: u["name"], Pass: u["password"], Profile: u["profile"], Validity: m.Validity,
-			Price: price, TimeLimit: u["limit-uptime"], DataLimit: dl, Comment: u["comment"], UserEqPass: mode == "vc"})
-		data = append(data, map[string]any{"hotspotname": rt.HotspotName, "num": i + 1, "usermode": mode,
+		uri := loginURL(rt.DNSName, u["name"], u["password"])
+		v := voucher{User: u["name"], Pass: u["password"], Profile: u["profile"], Validity: m.Validity,
+			Price: price, TimeLimit: u["limit-uptime"], DataLimit: dl, Comment: u["comment"], UserEqPass: mode == "vc"}
+		d := map[string]any{"hotspotname": rt.HotspotName, "num": i + 1, "usermode": mode,
 			"username": u["name"], "password": u["password"], "validity": m.Validity, "timelimit": u["limit-uptime"],
 			"datalimit": dl, "price": price, "profile": u["profile"], "comment": u["comment"], "dnsname": rt.DNSName,
-			"urilogin": "http://" + rt.DNSName + "/login?username=" + url.QueryEscape(u["name"]) + "&password=" + url.QueryEscape(u["password"]),
-			"logo":     "/logo", "qr": "no", "qrcode": template.HTML("")})
+			"urilogin": uri, "logo": "/logo", "qr": "no", "qrcode": template.HTML(""), "qrimg": template.URL("")}
+		if withQR {
+			if img, err := vtpl.QR(uri, 256); err == nil {
+				v.QR = img
+				d["qr"], d["qrimg"] = "yes", img
+				d["qrcode"] = template.HTML(`<img class="qrcode" alt="QR" src="` + string(img) + `">`)
+			}
+		}
+		vs = append(vs, v)
+		data = append(data, d)
 	}
 	tpl := q.Get("tpl")
 	if tpl == "" {
@@ -509,7 +528,7 @@ func (s *Server) printVouchers(w http.ResponseWriter, r *http.Request, rt *store
 		s.errorPage(w, r, rt, fmt.Errorf("template %s: %w", tpl, err))
 		return
 	}
-	s.render(w, r, "print", &Page{Title: "Cetak Voucher", Router: rt, Bare: true, Data: map[string]any{"V": vs, "Small": tpl == "small"}})
+	s.render(w, r, "print", &Page{Title: "Cetak Voucher", Router: rt, Bare: true, Data: map[string]any{"V": vs, "Small": tpl == "small", "QR": withQR}})
 }
 
 // ---------- user profile ----------

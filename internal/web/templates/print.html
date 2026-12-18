@@ -9,6 +9,7 @@
     {{else}}
       <div class="vup"><div>User<br><b>{{.User}}</b></div><div>Pass<br><b>{{.Pass}}</b></div></div>
     {{end}}
+    {{with .QR}}<img class="vqr" src="{{.}}" alt="QR">{{end}}
     <div class="vf">{{.Profile}}{{with .Validity}} · {{.}}{{end}}{{with .TimeLimit}} · {{.}}{{end}}{{with $rt.DNSName}}<br>Login: http://{{.}}{{end}}</div>
   </div>
 {{end}}

@@ -15,7 +15,7 @@ Panel web untuk mengelola **Hotspot & PPP MikroTik** — penulisan ulang [Mikhmo
 | Hotspot | User list (filter profile/batch/cari), tambah, enable/disable, reset counter, hapus, hapus per batch, cetak voucher |
 | Generate | Mode user=password / user & password, prefix, panjang, jenis karakter, time & data limit; mesin **API** atau **script di router** (cepat, ROS v7) |
 | User Profile | Harga, harga jual, validity, mode expired (remove/notice ± record), lock MAC; script on-login & scheduler expired **kompatibel ROS v6 & v7**; tombol **perbarui script semua profile lama ke v7** |
-| Template voucher | Tempel langsung **template Mikhmon (PHP)** — dikonversi otomatis; editor + preview, template default, upload logo (`$logo`) |
+| Template voucher | Tempel langsung **template Mikhmon (PHP)** — dikonversi otomatis; editor + preview, template default, upload logo (`$logo`), **QR code login** (`$qrcode`, `$qrimg`) |
 | Lainnya | Hotspot active/hosts/IP binding/cookies, PPP secrets/profiles/active/inactive, laporan penjualan (+CSV), log, DHCP leases, traffic monitor, scheduler, reboot/shutdown |
 | Keamanan | Setup admin pertama (tanpa password default), password PBKDF2, proteksi CSRF, batas percobaan login |
 

@@ -24,6 +24,12 @@ func sampleVouchers() []map[string]any {
 	vc["num"], vc["usermode"], vc["username"], vc["password"], vc["comment"] = 1, "vc", "ab12c", "ab12c", "vc-123-12.18.26-"
 	up["num"], up["usermode"], up["username"], up["password"], up["comment"] = 2, "up", "user77", "pw77", "up-456-12.18.26-"
 	up["datalimit"], up["price"] = "1.00 GiB", "Rp 5.000"
+	for _, m := range []map[string]any{vc, up} {
+		uri := loginURL("hotspot.net", m["username"].(string), m["password"].(string))
+		img, _ := vtpl.QR(uri, 256)
+		m["urilogin"], m["qr"], m["qrimg"] = uri, "yes", img
+		m["qrcode"] = template.HTML(`<img class="qrcode" alt="QR" src="` + string(img) + `">`)
+	}
 	return []map[string]any{vc, up}
 }
 

@@ -15,15 +15,18 @@ package vtpl
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"html/template"
 	"regexp"
 	"strings"
+
+	"github.com/skip2/go-qrcode"
 )
 
 // Variabel yang tersedia (nama sama dengan Mikhmon).
 var Vars = []string{"hotspotname", "num", "usermode", "username", "password", "validity", "timelimit",
-	"datalimit", "price", "profile", "comment", "dnsname", "urilogin", "logo", "qr", "qrcode"}
+	"datalimit", "price", "profile", "comment", "dnsname", "urilogin", "logo", "qr", "qrcode", "qrimg"}
 
 var (
 	reEchoVar  = regexp.MustCompile(`<\?=\s*\$(\w+)\s*;?\s*\?>`)
@@ -96,4 +99,22 @@ func RenderAll(t *template.Template, data []map[string]any) (template.HTML, erro
 		buf.WriteByte('\n')
 	}
 	return template.HTML(buf.String()), nil
+}
+
+// QR menghasilkan data URI PNG kode QR, ukuran px persegi.
+func QR(text string, px int) (template.URL, error) {
+	png, err := qrcode.Encode(text, qrcode.Medium, px)
+	if err != nil {
+		return "", err
+	}
+	return template.URL("data:image/png;base64," + base64.StdEncoding.EncodeToString(png)), nil
+}
+
+// QRTag: <img class="qrcode"> seperti variabel $qrcode di Mikhmon.
+func QRTag(text string) template.HTML {
+	u, err := QR(text, 256)
+	if err != nil {
+		return ""
+	}
+	return template.HTML(`<img class="qrcode" alt="QR" src="` + string(u) + `">`)
 }
