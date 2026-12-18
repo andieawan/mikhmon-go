@@ -19,12 +19,16 @@ jobs:
         with:
           go-version: stable
       - run: go mod tidy && go vet ./... && go test ./...
-      - uses: actions/upload-artifact@v4
-        with:
-          name: gomod
-          path: |
-            go.mod
-            go.sum
+      # simpan hasil go mod tidy (go.sum lengkap & terverifikasi sumdb) kembali ke repo
+      - name: Commit go.mod/go.sum
+        if: github.ref == 'refs/heads/main'
+        run: |
+          if ! git diff --quiet go.mod go.sum; then
+            git config user.name "github-actions"
+            git config user.email "github-actions@users.noreply.github.com"
+            git commit -am "chore: go mod tidy (otomatis)"
+            git push
+          fi
 
   image:
     needs: test
