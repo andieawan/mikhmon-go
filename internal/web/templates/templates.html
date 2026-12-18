@@ -1,0 +1,36 @@
+{{define "content"}}{{$d := .Data}}
+<div class="cols">
+<div class="card">
+  <h3>Daftar Template</h3>
+  <table class="tbl">
+  {{range $d.Builtin}}<tr><td><b>{{.}}</b> <span class="muted">(bawaan)</span>{{if eq . $d.Default}} ⭐{{end}}</td>
+    <td class="nowrap">{{if ne . $d.Default}}<form method="post" action="/templates/default" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.}}"><button class="btn sm">Jadikan default</button></form>{{end}}</td></tr>{{end}}
+  {{range $d.Names}}<tr><td><a href="/templates?name={{.}}"><b>{{.}}</b></a>{{if eq . $d.Default}} ⭐{{end}}</td>
+    <td class="nowrap"><a class="btn sm" target="_blank" href="/templates/preview?name={{.}}">Preview</a>
+    {{if ne . $d.Default}}<form method="post" action="/templates/default" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.}}"><button class="btn sm">Jadikan default</button></form>{{end}}
+    <form method="post" action="/templates/delete" class="inline" onsubmit="return confirm('Hapus template {{.}}?')"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="name" value="{{.}}"><button class="btn sm danger">Hapus</button></form></td></tr>{{end}}
+  </table>
+  <p><a class="btn" href="/templates">➕ Template baru</a></p>
+  <h3>Logo Voucher</h3>
+  <p><img src="/logo" alt="logo" style="max-height:48px;background:#fff;border-radius:4px"></p>
+  <form method="post" action="/templates/logo" enctype="multipart/form-data">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="file" name="logo" accept="image/*" required>
+    <button class="btn sm">Upload</button></form>
+  <p class="muted small">Dipakai lewat variabel <code>$logo</code>.</p>
+</div>
+<div class="card">
+  <h3>{{if $d.Name}}Edit: {{$d.Name}}{{else}}Template Baru{{end}}</h3>
+  <form method="post" action="/templates/save" id="tplform">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Nama <input name="name" value="{{$d.Name}}" required pattern="[A-Za-z0-9._-]{1,40}"></label>
+    <label>Isi template (boleh tempel langsung template Mikhmon/PHP)
+      <textarea name="source" rows="18" spellcheck="false" class="code">{{$d.Source}}</textarea></label>
+    <label class="chk"><input type="checkbox" name="make_default"> Jadikan template default saat cetak</label>
+    <div class="row"><button type="button" class="btn" id="btnprev">👁️ Preview</button><button class="btn primary">💾 Simpan</button></div>
+  </form>
+  <p class="muted small">Variabel: {{range $d.Vars}}<code>${{.}}</code> {{end}}<br>
+  Kondisi: <code>&lt;?php if ($usermode == "vc") { ?&gt;</code> … <code>&lt;?php } elseif (…) { ?&gt;</code> … <code>&lt;?php } ?&gt;</code>.
+  QR code belum didukung (<code>$qrcode</code> kosong).</p>
+</div>
+</div>
+{{end}}

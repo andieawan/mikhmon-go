@@ -1,0 +1,13 @@
+{{define "content"}}
+<style>
+body.bare{color:#000;background:#fff;font-size:14px;font-family:Helvetica,arial,sans-serif;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+table.voucher{display:inline-block;border:2px solid black;margin:2px;border-collapse:separate;border-radius:0;padding:0;text-align:left;font-size:14px;break-inside:auto}
+table.voucher td{padding:1px 2px}
+#num{float:right;display:inline-block}
+.qrc{width:30px;height:30px;margin-top:1px}
+@page{size:auto;margin:9mm 3mm 3mm 7mm}
+@media print{table{page-break-after:auto}tr,td{page-break-inside:avoid;page-break-after:auto}}
+</style>
+<div class="noprint bar"><button class="btn primary" onclick="print()">🖨️ Cetak</button> <span class="muted">{{.Data.N}} voucher</span></div>
+{{.Data.HTML}}
+{{end}}

@@ -8,6 +8,7 @@ import (
 	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"sync"
@@ -257,5 +258,48 @@ func TestUpgradeLegacyProfile(t *testing.T) {
 	}
 	if len(fake.tables["/system/scheduler"]) != 1 {
 		t.Fatal("scheduler expired harus dibuat")
+	}
+}
+
+func TestCustomTemplatePrint(t *testing.T) {
+	fake := newFake()
+	fake.tables["/ip/hotspot/user/profile"] = append(fake.tables["/ip/hotspot/user/profile"], map[string]any{
+		".id": "*9", "name": "Rp1000", "on-login": `:put (",remc,1000,8h,1000,,Disable,");`})
+	fake.tables["/ip/hotspot/user"] = []map[string]any{
+		{".id": "*U1", "name": "ab12c", "password": "ab12c", "profile": "Rp1000", "comment": "vc-934-12.25.24-jk"},
+		{".id": "*U2", "name": "user1", "password": "rahasia", "profile": "Rp1000", "comment": "vc-934-12.25.24-jk"},
+	}
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	st.CreateAdmin("admin", "rahasia123")
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "x", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b",
+		HotspotName: "RIZKY.NET", Currency: "Rp", InsecureTLS: true})
+	src, _ := os.ReadFile("../../voucher-templates/mikhmon-kecil.html")
+	app, _ := New(st)
+	ts := httptest.NewServer(app.Handler())
+	defer ts.Close()
+	jar, _ := cookiejar.New(nil)
+	cl := &http.Client{Jar: jar}
+	cl.PostForm(ts.URL+"/login", url.Values{"username": {"admin"}, "password": {"rahasia123"}})
+	resp, _ := cl.Get(ts.URL + "/templates")
+	b, _ := io.ReadAll(resp.Body)
+	csrf := csrfRe.FindStringSubmatch(string(b))[1]
+	resp, _ = cl.PostForm(ts.URL+"/templates/save", url.Values{"csrf": {csrf}, "name": {"kecil"}, "source": {string(src)}, "make_default": {"on"}})
+	resp.Body.Close()
+	resp, _ = cl.Get(ts.URL + "/r/1/hotspot/print?comment=" + url.QueryEscape("vc-934-12.25.24-jk"))
+	b, _ = io.ReadAll(resp.Body)
+	h := string(b)
+	if resp.StatusCode != 200 || strings.Count(h, `class="voucher"`) != 2 || !strings.Contains(h, "RIZKY.NET") ||
+		!strings.Contains(h, " [2]") || !strings.Contains(h, "Rp 1.000") || !strings.Contains(h, "8h") || strings.Contains(h, "<?") {
+		t.Fatalf("cetak template custom salah (%d):\n%s", resp.StatusCode, h)
+	}
+	for _, p := range []string{"/templates", "/templates?name=kecil", "/templates/preview?name=kecil", "/logo"} {
+		if r, _ := cl.Get(ts.URL + p); r.StatusCode != 200 {
+			t.Fatalf("%s -> %d", p, r.StatusCode)
+		}
 	}
 }

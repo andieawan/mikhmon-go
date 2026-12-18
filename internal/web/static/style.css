@@ -44,3 +44,5 @@ body.bare{background:#fff;color:#000}.bar{padding:10px}.vgrid{display:grid;grid-
 .main{margin-left:0}.cols,.grid3{grid-template-columns:1fr}.grid4{grid-template-columns:1fr 1fr}.title{display:none}.vgrid{grid-template-columns:repeat(2,1fr)}}
 html:has(body.bare){background:#fff}.grid4{margin-bottom:14px}.brand{white-space:nowrap}
 @media (max-width:860px){.top{gap:8px}.top-right select{max-width:130px}.grid3{gap:10px}}
+textarea{display:block;width:100%;margin-top:4px;padding:8px 10px;border-radius:6px;border:1px solid var(--line);background:#20252d;color:var(--fg);font:12px/1.4 ui-monospace,Consolas,monospace}
+code{background:#20252d;padding:1px 4px;border-radius:3px;font-size:12px}

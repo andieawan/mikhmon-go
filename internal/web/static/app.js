@@ -36,3 +36,10 @@ document.addEventListener('DOMContentLoaded',()=>{
     document.getElementById('btntest').onclick=async()=>{const out=document.getElementById('testres');out.textContent='Menghubungkan…';
       const r=await fetch('/routers/test',{method:'POST',body:new FormData(rf)});out.textContent=await r.text()}}
 });
+document.addEventListener('DOMContentLoaded',()=>{
+  const tf=document.getElementById('tplform');
+  if(tf){document.getElementById('btnprev').onclick=async()=>{
+    const r=await fetch('/templates/preview',{method:'POST',body:new FormData(tf)});const html=await r.text();
+    const wdw=window.open('','preview');if(!r.ok){wdw.document.body.innerText='Galat: '+html;return}
+    wdw.document.open();wdw.document.write(html);wdw.document.close()}}
+});

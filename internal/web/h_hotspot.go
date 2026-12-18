@@ -4,6 +4,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -14,6 +15,7 @@ import (
 
 	"mikhmon-go/internal/ros"
 	"mikhmon-go/internal/store"
+	"mikhmon-go/internal/vtpl"
 )
 
 func rpath(rt *store.Router, p string) string { return fmt.Sprintf("/r/%d%s", rt.ID, p) }
@@ -189,6 +191,7 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, rt *store.Router,
 	s.render(w, r, "users", &Page{Title: "User Hotspot", Router: rt, Active: "users", Data: map[string]any{
 		"Users": out, "Profiles": s.profileNames(c), "Profile": q.Get("profile"), "Q": q.Get("q"),
 		"Comment": q.Get("comment"), "Batches": batches,
+		"Templates": append(append([]string{}, builtinTpl...), s.st.TemplateNames()...), "DefTpl": s.st.Setting("voucher_tpl", "default"),
 	}})
 }
 
@@ -455,7 +458,8 @@ func (s *Server) printVouchers(w http.ResponseWriter, r *http.Request, rt *store
 		}
 	}
 	var vs []voucher
-	for _, u := range users {
+	var data []map[string]any
+	for i, u := range users {
 		m := metas[u["profile"]]
 		price := ""
 		if pr := m.SellPrice; pr != "" && pr != "0" {
@@ -468,12 +472,44 @@ func (s *Server) printVouchers(w http.ResponseWriter, r *http.Request, rt *store
 		} else {
 			price = ""
 		}
+		dl := ""
+		if u["limit-bytes-total"] != "" && u["limit-bytes-total"] != "0" {
+			dl = fmtBytes(u["limit-bytes-total"])
+		}
+		mode := "up"
+		if strings.HasPrefix(u["comment"], "vc-") || (u["name"] == u["password"] && !strings.HasPrefix(u["comment"], "up-")) {
+			mode = "vc"
+		}
 		vs = append(vs, voucher{User: u["name"], Pass: u["password"], Profile: u["profile"], Validity: m.Validity,
-			Price: price, TimeLimit: u["limit-uptime"], DataLimit: fmtBytes(u["limit-bytes-total"]),
-			Comment: u["comment"], UserEqPass: u["name"] == u["password"]})
+			Price: price, TimeLimit: u["limit-uptime"], DataLimit: dl, Comment: u["comment"], UserEqPass: mode == "vc"})
+		data = append(data, map[string]any{"hotspotname": rt.HotspotName, "num": i + 1, "usermode": mode,
+			"username": u["name"], "password": u["password"], "validity": m.Validity, "timelimit": u["limit-uptime"],
+			"datalimit": dl, "price": price, "profile": u["profile"], "comment": u["comment"], "dnsname": rt.DNSName,
+			"urilogin": "http://" + rt.DNSName + "/login?username=" + url.QueryEscape(u["name"]) + "&password=" + url.QueryEscape(u["password"]),
+			"logo":     "/logo", "qr": "no", "qrcode": template.HTML("")})
 	}
-	small := q.Get("tpl") == "small"
-	s.render(w, r, "print", &Page{Title: "Cetak Voucher", Router: rt, Bare: true, Data: map[string]any{"V": vs, "Small": small}})
+	tpl := q.Get("tpl")
+	if tpl == "" {
+		tpl = s.st.Setting("voucher_tpl", "default")
+	}
+	if tpl != "default" && tpl != "small" {
+		src, ok := s.st.Template(tpl)
+		if !ok {
+			http.Error(w, "template tidak ditemukan: "+tpl, 404)
+			return
+		}
+		t, err := vtpl.Compile(tpl, src)
+		if err == nil {
+			var html template.HTML
+			if html, err = vtpl.RenderAll(t, data); err == nil {
+				s.render(w, r, "print_custom", &Page{Title: "Cetak Voucher", Router: rt, Bare: true, Data: map[string]any{"HTML": html, "N": len(data)}})
+				return
+			}
+		}
+		s.errorPage(w, r, rt, fmt.Errorf("template %s: %w", tpl, err))
+		return
+	}
+	s.render(w, r, "print", &Page{Title: "Cetak Voucher", Router: rt, Bare: true, Data: map[string]any{"V": vs, "Small": tpl == "small"}})
 }
 
 // ---------- user profile ----------

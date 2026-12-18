@@ -22,6 +22,7 @@ import (
 )
 
 type Store struct {
+	dir string
 	db  *sql.DB
 	key []byte // kunci AES-256 untuk password router
 }
@@ -54,6 +55,7 @@ CREATE TABLE IF NOT EXISTS routers (
   reload INTEGER NOT NULL DEFAULT 10, iface TEXT NOT NULL DEFAULT 'ether1', idle_timeout INTEGER NOT NULL DEFAULT 10,
   live_report INTEGER NOT NULL DEFAULT 0, insecure_tls INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS templates (name TEXT PRIMARY KEY, source TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 `
 
 func Open(dataDir string) (*Store, error) {
@@ -72,7 +74,7 @@ func Open(dataDir string) (*Store, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Store{db: db, key: key}, nil
+	return &Store{dir: dataDir, db: db, key: key}, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
@@ -293,4 +295,50 @@ func (s *Store) ResetPassword(spec string) error {
 		return s.CreateAdmin(user, pw)
 	}
 	return s.SetAdminPassword(id, pw)
+}
+
+// DataDir folder data (untuk file logo dsb).
+func (s *Store) DataDir() string { return s.dir }
+
+// ---------- template voucher ----------
+
+func (s *Store) TemplateNames() []string {
+	rows, err := s.db.Query(`SELECT name FROM templates ORDER BY name`)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var n string
+		rows.Scan(&n)
+		out = append(out, n)
+	}
+	return out
+}
+
+func (s *Store) Template(name string) (string, bool) {
+	var src string
+	if err := s.db.QueryRow(`SELECT source FROM templates WHERE name=?`, name).Scan(&src); err != nil {
+		return "", false
+	}
+	return src, true
+}
+
+func (s *Store) SaveTemplate(name, src string) error {
+	_, err := s.db.Exec(`INSERT INTO templates(name,source,updated) VALUES(?,?,CURRENT_TIMESTAMP)
+		ON CONFLICT(name) DO UPDATE SET source=excluded.source, updated=CURRENT_TIMESTAMP`, name, src)
+	return err
+}
+
+func (s *Store) DeleteTemplate(name string) error {
+	_, err := s.db.Exec(`DELETE FROM templates WHERE name=?`, name)
+	return err
+}
+
+// SeedTemplate menambah template bawaan hanya jika belum ada (tidak menimpa hasil edit).
+func (s *Store) SeedTemplate(name, src string) {
+	if _, ok := s.Template(name); !ok {
+		s.SaveTemplate(name, src)
+	}
 }

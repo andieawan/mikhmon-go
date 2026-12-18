@@ -4,17 +4,24 @@ package main
 
 import (
 	"context"
+	"embed"
 	"flag"
+	"io/fs"
 	"log"
 	"net/http"
 	"os"
 	"os/signal"
+	"path"
+	"strings"
 	"syscall"
 	"time"
 
 	"mikhmon-go/internal/store"
 	"mikhmon-go/internal/web"
 )
+
+//go:embed voucher-templates/*.html
+var seedTemplates embed.FS
 
 func env(k, def string) string {
 	if v := os.Getenv(k); v != "" {
@@ -41,6 +48,12 @@ func main() {
 		}
 		log.Println("password admin berhasil direset")
 		return
+	}
+
+	files, _ := fs.Glob(seedTemplates, "voucher-templates/*.html")
+	for _, f := range files {
+		b, _ := seedTemplates.ReadFile(f)
+		st.SeedTemplate(strings.TrimSuffix(path.Base(f), ".html"), string(b))
 	}
 
 	srv, err := web.New(st)

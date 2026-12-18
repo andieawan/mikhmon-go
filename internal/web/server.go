@@ -334,6 +334,15 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /account", s.auth(s.accountForm))
 	mux.HandleFunc("POST /account", s.auth(s.accountSave))
 
+	mux.HandleFunc("GET /templates", s.auth(s.templatesPage))
+	mux.HandleFunc("POST /templates/save", s.auth(s.templateSave))
+	mux.HandleFunc("POST /templates/delete", s.auth(s.templateDelete))
+	mux.HandleFunc("POST /templates/default", s.auth(s.templateDefault))
+	mux.HandleFunc("GET /templates/preview", s.auth(s.templatePreview))
+	mux.HandleFunc("POST /templates/preview", s.auth(s.templatePreview))
+	mux.HandleFunc("POST /templates/logo", s.auth(s.logoUpload))
+	mux.HandleFunc("GET /logo", s.auth(s.logo))
+
 	mux.HandleFunc("GET /routers/new", s.auth(s.routerForm))
 	mux.HandleFunc("GET /routers/{id}/edit", s.auth(s.routerForm))
 	mux.HandleFunc("POST /routers/save", s.auth(s.routerSave))

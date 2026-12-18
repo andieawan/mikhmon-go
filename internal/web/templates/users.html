@@ -13,8 +13,8 @@
     <button class="btn">Cari</button>
     <a class="btn primary" href="{{$r}}/hotspot/users/add">➕ Tambah</a>
     <a class="btn" href="{{$r}}/hotspot/generate">🎟️ Generate</a>
-    {{with $d.Comment}}<a class="btn" target="_blank" href="{{$r}}/hotspot/print?comment={{.}}">🖨️ Cetak batch</a>
-    <a class="btn" target="_blank" href="{{$r}}/hotspot/print?comment={{.}}&tpl=small">🖨️ Cetak kecil</a>{{end}}
+    {{if $d.Comment}}<select id="tplsel">{{range $d.Templates}}<option {{if eq . $d.DefTpl}}selected{{end}}>{{.}}</option>{{end}}</select>
+    <a class="btn" target="_blank" href="{{$r}}/hotspot/print?comment={{$d.Comment}}" onclick="this.href=this.href.split('&tpl=')[0]+'&tpl='+encodeURIComponent(document.getElementById('tplsel').value)">🖨️ Cetak batch</a>{{end}}
   </form>
 </div>
 <form method="post" action="{{$r}}/hotspot/users/action" class="card">

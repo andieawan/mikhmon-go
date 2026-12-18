@@ -27,6 +27,9 @@ func TestDemo(t *testing.T) {
 	port, _ := strconv.Atoi(ru.Port())
 	st.SaveRouter(&store.Router{Session: "rizky", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b",
 		HotspotName: "RIZKY.NET", DNSName: "rizky.net", Currency: "Rp", Reload: 10, Iface: "ether1", InsecureTLS: true})
+	src, _ := os.ReadFile("../../voucher-templates/mikhmon-kecil.html")
+	st.SaveTemplate("mikhmon-kecil", string(src))
+	st.SetSetting("voucher_tpl", "mikhmon-kecil")
 	app, _ := New(st)
 	http.ListenAndServe("127.0.0.1:8099", app.Handler())
 }
