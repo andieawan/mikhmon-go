@@ -15,7 +15,7 @@ ENV MG_ADDR=:8080 \
     MG_DATA=/data \
     TZ=Asia/Jakarta
 VOLUME ["/data"]
-EXPOSE 8080
+EXPOSE 8080 51820/udp
 LABEL org.opencontainers.image.title="Mikhmon-Go" \
       org.opencontainers.image.description="Panel Hotspot & PPP MikroTik (RouterOS v6/v7)" \
       org.opencontainers.image.source="https://github.com/andieawan/mikhmon-go" \

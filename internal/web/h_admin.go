@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
@@ -220,6 +221,11 @@ func routerFromForm(r *http.Request) *store.Router {
 		rt.Reload = 5
 	}
 	rt.ID, _ = strconv.ParseInt(r.FormValue("id"), 10, 64)
+	if r.FormValue("via") == "wg" {
+		rt.WGIP = "auto" // diisi wgAssign
+		rt.Host = ""
+		rt.Port = atoi("wgport", def)
+	}
 	return rt
 }
 
@@ -233,9 +239,18 @@ func (s *Server) routerSave(w http.ResponseWriter, r *http.Request) {
 		fail("Nama session 1–40 karakter (huruf, angka, . _ -).")
 		return
 	}
-	if rt.Host == "" || rt.Username == "" {
+	if (rt.Host == "" && !rt.ViaWG()) || rt.Username == "" {
 		fail("IP/host dan username router wajib diisi.")
 		return
+	}
+	newWG := false
+	if rt.ViaWG() {
+		old, _ := s.st.Router(rt.ID)
+		newWG = old == nil || !old.ViaWG()
+		if err := s.wgAssign(rt); err != nil {
+			fail("WireGuard: " + err.Error())
+			return
+		}
 	}
 	if rt.ID != 0 && rt.Password == "" {
 		old, err := s.st.Router(rt.ID)
@@ -251,7 +266,16 @@ func (s *Server) routerSave(w http.ResponseWriter, r *http.Request) {
 	}
 	s.pool.invalidate(rt.ID)
 	s.cache.dropPrefix(strconv.FormatInt(rt.ID, 10) + ":")
+	if err := s.wgSync(); err != nil && rt.ViaWG() {
+		s.flash(r, "Router tersimpan, tetapi server WireGuard gagal jalan: "+err.Error())
+		redirect(w, r, fmt.Sprintf("/routers/%d/wireguard", rt.ID))
+		return
+	}
 	s.flash(r, "Router "+rt.Session+" tersimpan.")
+	if newWG {
+		redirect(w, r, fmt.Sprintf("/routers/%d/wireguard", rt.ID))
+		return
+	}
 	redirect(w, r, fmt.Sprintf("/r/%d/", rt.ID))
 }
 
@@ -264,6 +288,14 @@ func (s *Server) routerTest(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if rt.ViaWG() {
+		old, err := s.st.Router(rt.ID)
+		if err != nil || !old.ViaWG() {
+			fmt.Fprint(w, "ℹ️ Simpan dulu, lalu tempel script WireGuard di router. Setelah itu tombol Connect bisa dipakai.")
+			return
+		}
+		rt.WGIP, rt.WGKey = old.WGIP, old.WGKey
+	}
 	c, err := dial(rt)
 	if err != nil {
 		fmt.Fprintf(w, "❌ Gagal: %v", err)
@@ -282,12 +314,23 @@ func (s *Server) routerTest(w http.ResponseWriter, r *http.Request) {
 func (s *Server) routerPing(w http.ResponseWriter, r *http.Request) {
 	rt := routerFromForm(r)
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	dialFn := (&net.Dialer{}).DialContext
+	if rt.ViaWG() {
+		old, err := s.st.Router(rt.ID)
+		if err != nil || !old.ViaWG() || wgDialFn == nil {
+			fmt.Fprint(w, "ℹ️ Simpan dulu, lalu tempel script WireGuard di router.")
+			return
+		}
+		rt.Host, dialFn = old.WGIP, wgDialFn
+	}
 	addr := net.JoinHostPort(rt.Host, strconv.Itoa(rt.Port))
 	var total time.Duration
 	ok := 0
 	for i := 0; i < 3; i++ {
 		t0 := time.Now()
-		c, err := net.DialTimeout("tcp", addr, 3*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		c, err := dialFn(ctx, "tcp", addr)
+		cancel()
 		if err != nil {
 			fmt.Fprintf(w, "❌ %s tidak terjangkau: %v", addr, err)
 			return
@@ -303,6 +346,7 @@ func (s *Server) routerDelete(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	s.st.DeleteRouter(id)
 	s.pool.invalidate(id)
+	s.wgSync()
 	s.flash(r, "Router dihapus dari aplikasi (data di router tidak diubah).")
 	redirect(w, r, "/")
 }

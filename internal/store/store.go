@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	_ "github.com/mattn/go-sqlite3"
@@ -44,7 +45,12 @@ type Router struct {
 	IdleTimeout int // menit, 0 = nonaktif
 	LiveReport  bool
 	InsecureTLS bool
+	WGIP        string // alamat router di terowongan WireGuard Mikhmon-Go; kosong = koneksi langsung
+	WGKey       string // private key WireGuard sisi router (plaintext di memori, terenkripsi di DB)
 }
+
+// ViaWG: router diakses lewat terowongan WireGuard bawaan aplikasi.
+func (r *Router) ViaWG() bool { return r.WGIP != "" }
 
 const schema = `
 CREATE TABLE IF NOT EXISTS admins (
@@ -71,6 +77,14 @@ func Open(dataDir string) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	if _, err := db.Exec(schema + billingSchema); err != nil {
 		return nil, fmt.Errorf("migrasi: %w", err)
+	}
+	for _, q := range []string{ // kolom tambahan versi baru (abaikan jika sudah ada)
+		`ALTER TABLE routers ADD COLUMN wg_ip TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE routers ADD COLUMN wg_key_enc TEXT NOT NULL DEFAULT ''`,
+	} {
+		if _, err := db.Exec(q); err != nil && !strings.Contains(err.Error(), "duplicate column") {
+			return nil, fmt.Errorf("migrasi: %w", err)
+		}
 	}
 	key, err := loadKey(filepath.Join(dataDir, "secret.key"))
 	if err != nil {
@@ -206,14 +220,21 @@ func (s *Store) AdminName(id int64) string {
 
 // ---------- router ----------
 
-const routerCols = `id,session,host,port,conn_type,username,password_enc,hotspot_name,dns_name,currency,reload,iface,idle_timeout,live_report,insecure_tls`
+const routerCols = `id,session,host,port,conn_type,username,password_enc,hotspot_name,dns_name,currency,reload,iface,idle_timeout,live_report,insecure_tls,wg_ip,wg_key_enc`
 
 func (s *Store) scanRouter(sc interface{ Scan(...any) error }) (*Router, error) {
 	r := &Router{}
-	var enc string
+	var enc, wgEnc string
 	if err := sc.Scan(&r.ID, &r.Session, &r.Host, &r.Port, &r.ConnType, &r.Username, &enc, &r.HotspotName,
-		&r.DNSName, &r.Currency, &r.Reload, &r.Iface, &r.IdleTimeout, &r.LiveReport, &r.InsecureTLS); err != nil {
+		&r.DNSName, &r.Currency, &r.Reload, &r.Iface, &r.IdleTimeout, &r.LiveReport, &r.InsecureTLS, &r.WGIP, &wgEnc); err != nil {
 		return nil, err
+	}
+	if wgEnc != "" {
+		k, err := s.decrypt(wgEnc)
+		if err != nil {
+			return nil, fmt.Errorf("dekripsi key WireGuard router %s: %w", r.Session, err)
+		}
+		r.WGKey = k
 	}
 	pw, err := s.decrypt(enc)
 	if err != nil {
@@ -249,18 +270,24 @@ func (s *Store) SaveRouter(r *Router) error {
 	if err != nil {
 		return err
 	}
+	wgEnc := ""
+	if r.WGKey != "" {
+		if wgEnc, err = s.encrypt(r.WGKey); err != nil {
+			return err
+		}
+	}
 	args := []any{r.Session, r.Host, r.Port, r.ConnType, r.Username, enc, r.HotspotName, r.DNSName, r.Currency,
-		r.Reload, r.Iface, r.IdleTimeout, r.LiveReport, r.InsecureTLS}
+		r.Reload, r.Iface, r.IdleTimeout, r.LiveReport, r.InsecureTLS, r.WGIP, wgEnc}
 	if r.ID == 0 {
-		res, err := s.db.Exec(`INSERT INTO routers(session,host,port,conn_type,username,password_enc,hotspot_name,dns_name,currency,reload,iface,idle_timeout,live_report,insecure_tls)
-			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
+		res, err := s.db.Exec(`INSERT INTO routers(session,host,port,conn_type,username,password_enc,hotspot_name,dns_name,currency,reload,iface,idle_timeout,live_report,insecure_tls,wg_ip,wg_key_enc)
+			VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`, args...)
 		if err != nil {
 			return err
 		}
 		r.ID, _ = res.LastInsertId()
 		return nil
 	}
-	_, err = s.db.Exec(`UPDATE routers SET session=?,host=?,port=?,conn_type=?,username=?,password_enc=?,hotspot_name=?,dns_name=?,currency=?,reload=?,iface=?,idle_timeout=?,live_report=?,insecure_tls=? WHERE id=?`,
+	_, err = s.db.Exec(`UPDATE routers SET session=?,host=?,port=?,conn_type=?,username=?,password_enc=?,hotspot_name=?,dns_name=?,currency=?,reload=?,iface=?,idle_timeout=?,live_report=?,insecure_tls=?,wg_ip=?,wg_key_enc=? WHERE id=?`,
 		append(args, r.ID)...)
 	return err
 }
@@ -270,6 +297,38 @@ func (s *Store) DeleteRouter(id int64) error {
 	s.db.Exec(`DELETE FROM quickprints WHERE router_id=?`, id)
 	s.db.Exec(`DELETE FROM billing_customers WHERE router_id=?`, id)
 	return err
+}
+
+// ---------- WireGuard server ----------
+
+// WGSettings: konfigurasi server WireGuard bawaan Mikhmon-Go.
+type WGSettings struct {
+	PrivateKey string // base64; dibuat otomatis
+	Port       int    // port UDP yang didengarkan aplikasi
+	Subnet     string // mis. 10.66.0.0/24; alamat pertama = server
+	Endpoint   string // alamat publik/DDNS yang dipakai router untuk menghubungi aplikasi
+}
+
+func (s *Store) WGSettings() WGSettings {
+	w := WGSettings{Subnet: s.Setting("wg_subnet", "10.66.0.0/24"), Endpoint: s.Setting("wg_endpoint", "")}
+	w.Port, _ = strconv.Atoi(s.Setting("wg_port", "51820"))
+	if enc := s.Setting("wg_private_enc", ""); enc != "" {
+		w.PrivateKey, _ = s.decrypt(enc)
+	}
+	return w
+}
+
+func (s *Store) SaveWGSettings(w WGSettings) error {
+	enc, err := s.encrypt(w.PrivateKey)
+	if err != nil {
+		return err
+	}
+	for k, v := range map[string]string{"wg_private_enc": enc, "wg_port": strconv.Itoa(w.Port), "wg_subnet": w.Subnet, "wg_endpoint": w.Endpoint} {
+		if err := s.SetSetting(k, v); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ---------- settings ----------

@@ -1,0 +1,37 @@
+{{define "content"}}{{$d := .Data}}
+<div class="cols astart">
+<div class="stack">
+  <form method="post" action="/wireguard" class="card">
+    <input type="hidden" name="csrf" value="{{.CSRF}}">
+    <h3>{{icon "shield"}} Server WireGuard</h3>
+    <p class="muted small">Mikhmon-Go menjalankan server WireGuard sendiri (tanpa root/modul kernel). Router MikroTik yang tidak punya IP publik cukup ditempel satu script, lalu router menghubungi aplikasi ini.</p>
+    <div class="frow"><span>Status</span><div>{{if $d.Running}}<span class="badge b-lunas">aktif</span> <span class="muted small">UDP {{$d.S.Port}} · server {{$d.Server}}</span>{{else if $d.Err}}<span class="badge b-isolir">galat</span> <span class="small">{{$d.Err}}</span>{{else}}<span class="badge b-nonaktif">mati</span> <span class="muted small">menyala otomatis saat ada router WireGuard</span>{{end}}</div></div>
+    <div class="frow"><span>Alamat publik</span><div><input name="endpoint" value="{{$d.S.Endpoint}}" placeholder="mis. 203.0.113.10 atau vpn.domainku.id:51820">
+      <div class="muted small">IP publik / DDNS yang bisa dijangkau router dari internet. Port UDP-nya diteruskan (port forward) ke server ini. Tanpa port = sama dengan port UDP di bawah.</div></div></div>
+    <div class="frow"><span>Port UDP</span><input name="port" type="number" min="1" max="65535" value="{{$d.S.Port}}"></div>
+    <div class="frow"><span>Subnet terowongan</span><input name="subnet" value="{{$d.S.Subnet}}"></div>
+    <div class="frow"><span>Public key server</span><code class="small" style="word-break:break-all">{{$d.Pub}}</code></div>
+    <label class="chk"><input type="checkbox" name="regen"> Buat ulang key server (semua router harus ditempel ulang script-nya)</label>
+    <div class="btngroup"><button class="btn primary">{{icon "save"}}Simpan</button></div>
+  </form>
+  <div class="card">
+    <h3>{{icon "file"}} Cara pakai</h3>
+    <ol class="small steps">
+      <li>Isi <b>Alamat publik</b> di atas, lalu teruskan port UDP {{$d.S.Port}} di router/modem depan server ke server Mikhmon-Go.</li>
+      <li>Buka <a href="/routers/new">Tambah router</a>, pilih jalur <b>WireGuard Mikhmon-Go</b>, isi username &amp; password API, lalu simpan.</li>
+      <li>Salin script yang muncul ke <b>Terminal</b> MikroTik (Winbox → New Terminal). Router langsung tersambung.</li>
+      <li>Pastikan layanan API di router aktif (<code>/ip service</code>). Jika kolom <i>Available From</i> diisi, tambahkan subnet {{$d.S.Subnet}}.</li>
+    </ol>
+  </div>
+</div>
+<div class="card">
+  <h3>{{icon "server"}} Router lewat WireGuard</h3>
+  <div class="scroll"><table class="tbl" id="wgtbl" data-status="/wireguard/status"><thead><tr><th>Router</th><th>Alamat</th><th>Status</th><th>Handshake</th><th>Asal</th><th></th></tr></thead><tbody>
+  {{range $d.Rows}}<tr data-id="{{.R.ID}}"><td><b>{{.R.Session}}</b></td><td>{{.R.WGIP}}</td>
+    <td class="st">{{if .Connected}}<span class="badge b-lunas">terhubung</span>{{else}}<span class="badge b-nonaktif">menunggu</span>{{end}}</td>
+    <td class="ago">{{.Ago}}</td><td class="ep muted small">{{.Stat.Endpoint}}</td>
+    <td><a class="btn sm" href="/routers/{{.R.ID}}/wireguard">Script</a></td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Belum ada router yang memakai WireGuard.</td></tr>{{end}}</tbody></table></div>
+</div>
+</div>
+{{end}}

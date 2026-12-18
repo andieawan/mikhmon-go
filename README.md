@@ -84,6 +84,17 @@ Buat user khusus untuk aplikasi (batasi ke IP server):
 - `sensitive` agar password user hotspot bisa dibaca (untuk cetak voucher).
 - `policy` dibutuhkan untuk membuat script on-login, scheduler, dan script laporan.
 
+## Router tanpa IP publik (WireGuard bawaan)
+
+Mikhmon-Go bisa menjadi server WireGuard sendiri (userspace, tanpa root/modul kernel), jadi router di balik NAT tidak perlu layanan tunnel pihak ketiga.
+
+1. Menu **WireGuard**: isi *Alamat publik* (IP publik/DDNS yang menuju server ini), lalu teruskan **port UDP 51820** (bisa diubah) di router/modem depan ke server Mikhmon-Go.
+2. **Tambah router** → *Jalur koneksi* = **WireGuard Mikhmon-Go**, isi port API, username, password → Save.
+3. Salin script yang muncul ke **Terminal** MikroTik (RouterOS v7). Router membuat interface `wg-mikhmon`, menghubungi server, dan status berubah menjadi *terhubung*.
+
+Script aman dijalankan ulang. Jika `/ip service` api memakai *Available From*, tambahkan subnet terowongan (default `10.66.0.0/24`).
+Untuk Docker jalankan dengan `-p 51820:51820/udp`.
+
 ## Diagnosis lambat
 
 Request yang lebih dari 1,5 detik otomatis tercatat di log. Untuk melihat waktu setiap perintah ke router,

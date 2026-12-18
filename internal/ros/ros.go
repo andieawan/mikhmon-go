@@ -4,6 +4,7 @@ package ros
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"errors"
@@ -54,6 +55,8 @@ type Config struct {
 	Port                           int
 	InsecureTLS                    bool
 	Timeout                        time.Duration
+	// DialContext opsional: jalur koneksi khusus (mis. lewat terowongan WireGuard userspace).
+	DialContext func(ctx context.Context, network, addr string) (net.Conn, error)
 }
 
 func Dial(c Config) (Client, error) {
@@ -70,6 +73,7 @@ func Dial(c Config) (Client, error) {
 			user: c.Username, pass: c.Password,
 			hc: &http.Client{Timeout: 30 * time.Second, Transport: &http.Transport{
 				TLSClientConfig: &tls.Config{InsecureSkipVerify: c.InsecureTLS}, // sertifikat self-signed umum di MikroTik
+				DialContext:     c.DialContext,
 			}},
 		}
 		if _, err := rc.Print("/system/identity", nil); err != nil {
@@ -87,10 +91,22 @@ func Dial(c Config) (Client, error) {
 		d := &net.Dialer{Timeout: c.Timeout, KeepAlive: 30 * time.Second}
 		var conn net.Conn
 		var err error
-		if c.Type == "api-ssl" {
-			conn, err = tls.DialWithDialer(d, "tcp", addr, &tls.Config{InsecureSkipVerify: c.InsecureTLS})
-		} else {
-			conn, err = d.Dial("tcp", addr)
+		dialCtx := d.DialContext
+		if c.DialContext != nil {
+			dialCtx = c.DialContext
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), c.Timeout)
+		conn, err = dialCtx(ctx, "tcp", addr)
+		cancel()
+		if err == nil && c.Type == "api-ssl" {
+			tc := tls.Client(conn, &tls.Config{InsecureSkipVerify: c.InsecureTLS})
+			tc.SetDeadline(time.Now().Add(c.Timeout))
+			if err = tc.Handshake(); err != nil {
+				conn.Close()
+			} else {
+				tc.SetDeadline(time.Time{})
+				conn = tc
+			}
 		}
 		if err != nil {
 			return nil, err

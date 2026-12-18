@@ -61,7 +61,7 @@ func newPool() *pool {
 
 func sameConn(a, b *store.Router) bool {
 	return a.Host == b.Host && a.Port == b.Port && a.Username == b.Username && a.Password == b.Password &&
-		a.ConnType == b.ConnType && a.InsecureTLS == b.InsecureTLS
+		a.ConnType == b.ConnType && a.InsecureTLS == b.InsecureTLS && a.WGIP == b.WGIP
 }
 
 func (p *pool) get(rt *store.Router) *routerPool {

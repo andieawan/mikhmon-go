@@ -13,6 +13,7 @@ import (
 	"io/fs"
 	"log"
 	"math"
+	"mikhmon-go/internal/wgs"
 	"net/http"
 	"strconv"
 	"strings"
@@ -29,7 +30,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.5.1"
+const Version = "0.6.0"
 
 type Server struct {
 	st       *store.Store
@@ -41,6 +42,7 @@ type Server struct {
 	pool     *pool
 	cache    memCache
 	wa       Messenger
+	wg       *wgs.Manager
 }
 
 type session struct {
@@ -65,10 +67,12 @@ type idleKey struct{}
 var noWorker = false
 
 func New(st *store.Store) (*Server, error) {
-	s := &Server{st: st, sessions: map[string]*session{}, secret: st.SessionSecret(), fails: map[string]*failInfo{}, pool: newPool()}
+	s := &Server{st: st, sessions: map[string]*session{}, secret: st.SessionSecret(), fails: map[string]*failInfo{}, pool: newPool(), wg: wgs.New()}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
+	wgDialFn = s.wg.DialContext
+	s.wgSync() // galat (mis. port UDP terpakai) ditampilkan di halaman WireGuard
 	go s.gc()
 	if !noWorker {
 		go s.billingWorker()
@@ -386,8 +390,15 @@ func (s *Server) withRouter(h func(http.ResponseWriter, *http.Request, *store.Ro
 }
 
 func dial(rt *store.Router) (ros.Client, error) {
-	return ros.Dial(ros.Config{Host: rt.Host, Port: rt.Port, Username: rt.Username, Password: rt.Password,
-		Type: rt.ConnType, InsecureTLS: rt.InsecureTLS})
+	cfg := ros.Config{Host: rt.Host, Port: rt.Port, Username: rt.Username, Password: rt.Password,
+		Type: rt.ConnType, InsecureTLS: rt.InsecureTLS}
+	if rt.ViaWG() {
+		if wgDialFn == nil {
+			return nil, wgs.ErrOff
+		}
+		cfg.Host, cfg.DialContext = rt.WGIP, wgDialFn
+	}
+	return ros.Dial(cfg)
 }
 
 func (s *Server) Handler() http.Handler {
@@ -415,6 +426,10 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /logo", s.auth(s.logo))
 
 	mux.HandleFunc("GET /wa", s.auth(s.waPage))
+	mux.HandleFunc("GET /wireguard", s.auth(s.wgPage))
+	mux.HandleFunc("POST /wireguard", s.auth(s.wgSave))
+	mux.HandleFunc("GET /wireguard/status", s.auth(s.wgStatusJSON))
+	mux.HandleFunc("GET /routers/{id}/wireguard", s.auth(s.wgRouterPage))
 	mux.HandleFunc("GET /wa/status", s.auth(s.waStatusJSON))
 	mux.HandleFunc("GET /wa/qr.png", s.auth(s.waQR))
 	mux.HandleFunc("POST /wa/action", s.auth(s.waAction))

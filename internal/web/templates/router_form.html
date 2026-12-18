@@ -7,7 +7,12 @@
       <div class="frow"><span>Session Name</span><input name="session" value="{{$r.Session}}" required pattern="[A-Za-z0-9._\-]{1,40}" placeholder="mis. rizky"></div>
     </div>
     <div class="card"><h3>{{icon "server"}} MikroTik</h3>
-      <div class="frow"><span>IP MikroTik</span><input name="host" value="{{.Data.HostPort}}" required placeholder="192.168.88.1 atau host:port"></div>
+      <div class="frow"><span>Jalur koneksi</span><select name="via" id="via">
+        <option value="direct" {{if not $r.ViaWG}}selected{{end}}>Langsung — IP / domain / tunnel</option>
+        <option value="wg" {{if $r.ViaWG}}selected{{end}}>WireGuard Mikhmon-Go — router tanpa IP publik</option></select></div>
+      <div class="frow" id="row-host"><span>IP MikroTik</span><input name="host" id="host" value="{{if not $r.ViaWG}}{{.Data.HostPort}}{{end}}" placeholder="192.168.88.1 atau host:port"></div>
+      <div class="frow" id="row-wg" hidden><span>Port API</span><div><input name="wgport" type="number" min="1" max="65535" value="{{if $r.Port}}{{$r.Port}}{{else}}8728{{end}}">
+        <div class="muted small">{{if $r.ViaWG}}Alamat terowongan router: <b>{{$r.WGIP}}</b> · <a href="/routers/{{$r.ID}}/wireguard">lihat script &amp; status</a>{{else}}Setelah disimpan, Anda mendapat script untuk ditempel di Terminal MikroTik. Router lalu tersambung sendiri ke aplikasi ini.{{end}}</div></div></div>
       <div class="frow"><span>Username</span><input name="username" value="{{$r.Username}}" required></div>
       <div class="frow"><span>Password</span>
         <div>{{if $r.ID}}<div class="muted small">Bila tidak diubah, biarkan kosong</div>{{end}}
@@ -21,7 +26,7 @@
           <option value="rest" {{if eq $r.ConnType "rest"}}selected{{end}}>REST HTTPS (ROS v7) — default port 443</option></select></div>
         <label class="chk" id="tlsopt"><input type="checkbox" name="insecure_tls" {{if $r.InsecureTLS}}checked{{end}}> Terima sertifikat self-signed (API-SSL/REST)</label>
       </details>
-      <p class="muted small">Port non-default tulis di belakang IP, mis. <code>sg-07.tunnel.web.id:9950</code> atau <code>192.168.110.110:8777</code>.</p>
+      <p class="muted small" id="hosthint">Port non-default tulis di belakang IP, mis. <code>sg-07.tunnel.web.id:9950</code> atau <code>192.168.110.110:8777</code>.</p>
       <div class="btngroup">
         <button class="btn primary">{{icon "save"}}Save</button>
         <button type="button" class="btn" id="btntest">{{icon "plug"}}Connect</button>

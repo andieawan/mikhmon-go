@@ -1,0 +1,26 @@
+{{define "content"}}{{$d := .Data}}{{$r := $d.R}}
+<div class="cols astart">
+<div class="card">
+  <h3>{{icon "shield"}} Script untuk MikroTik</h3>
+  {{if $d.Err}}
+    <div class="info">Script belum bisa dibuat: {{$d.Err}}. Isi dulu di menu <a href="/wireguard">WireGuard</a>.</div>
+  {{else}}
+    <p class="muted small">Salin lalu tempel di <b>Terminal</b> router <b>{{$r.Session}}</b> (Winbox → New Terminal). Aman dijalankan ulang; konfigurasi lama Mikhmon-Go diganti.</p>
+    <pre class="code" id="wgscript">{{$d.Script}}</pre>
+    <div class="btngroup"><button type="button" class="btn primary" data-copy="#wgscript">{{icon "file"}}Salin script</button>
+      <a class="btn" href="/routers/{{$r.ID}}/edit">{{icon "settings"}}Session Settings</a></div>
+    <p class="muted small">Script ini memuat private key router — jangan dibagikan.</p>
+  {{end}}
+</div>
+<div class="card" id="wgone" data-status="/wireguard/status" data-id="{{$r.ID}}">
+  <h3>{{icon "activity"}} Status terowongan</h3>
+  <div class="frow"><span>Server</span><span>{{if $d.Running}}<span class="badge b-lunas">aktif</span>{{else}}<span class="badge b-isolir">mati</span> <a class="small" href="/wireguard">cek pengaturan</a>{{end}}</span></div>
+  <div class="frow"><span>Router</span><span class="st">{{if $d.Row.Connected}}<span class="badge b-lunas">terhubung</span>{{else}}<span class="badge b-nonaktif">menunggu router…</span>{{end}}</span></div>
+  <div class="frow"><span>Handshake</span><span class="ago">{{$d.Row.Ago}}</span></div>
+  <div class="frow"><span>Alamat router</span><span>{{$r.WGIP}} · API port {{$r.Port}}</span></div>
+  <div class="frow"><span>Asal koneksi</span><span class="ep muted">{{$d.Row.Stat.Endpoint}}</span></div>
+  <div class="btngroup"><a class="btn primary" href="/r/{{$r.ID}}/">{{icon "home"}}Buka dashboard</a></div>
+  <p class="muted small">Status diperbarui otomatis. Jika tetap "menunggu": pastikan alamat publik &amp; port forward UDP benar, dan router punya akses internet.</p>
+</div>
+</div>
+{{end}}

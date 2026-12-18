@@ -2,11 +2,12 @@
 <div class="grid">
 {{range .Routers}}
   <div class="card router">
-    <div class="row" style="margin:0"><span class="logo">{{icon "server"}}</span><div><b>{{.Session}}</b><div class="muted small">{{.Host}}:{{.Port}} · {{.ConnType}}</div></div></div>
+    <div class="row" style="margin:0"><span class="logo">{{icon "server"}}</span><div><b>{{.Session}}</b><div class="muted small">{{if .ViaWG}}{{icon "shield"}} WireGuard {{.WGIP}}{{else}}{{.Host}}:{{.Port}}{{end}} · {{.ConnType}}</div></div></div>
     {{with .HotspotName}}<div class="muted small">{{.}}</div>{{end}}
     <div class="row" style="margin:8px 0 0">
       <a class="btn primary" href="/r/{{.ID}}/">Buka dashboard</a>
-      <a class="btn" href="/routers/{{.ID}}/edit">{{icon "settings"}}</a>
+      {{if .ViaWG}}<a class="btn" href="/routers/{{.ID}}/wireguard" title="WireGuard">{{icon "shield"}}</a>{{end}}
+      <a class="btn" href="/routers/{{.ID}}/edit" title="Session Settings">{{icon "settings"}}</a>
       <form method="post" action="/routers/{{.ID}}/delete" class="inline" onsubmit="return confirm('Hapus router {{.Session}} dari aplikasi? Data di router tidak diubah.')">
         <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn" aria-label="Hapus">{{icon "trash"}}</button></form>
     </div>

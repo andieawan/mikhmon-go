@@ -104,6 +104,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   const tp=$('#trafficpage');if(tp){const sel=$('#ifsel');const reset=trafficChart(tp.dataset.traffic,()=>sel.value);sel.onchange=reset}
   // form router
   const rf=$('#rform');
+  // salin ke clipboard
+  $$('[data-copy]').forEach(b=>b.onclick=async()=>{const t=$(b.dataset.copy).textContent;try{await navigator.clipboard.writeText(t)}catch(e){const r=document.createRange();r.selectNodeContents($(b.dataset.copy));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);document.execCommand('copy')}toast('Script disalin.')});
+  // status WireGuard
+  const wgt=$('#wgtbl')||$('#wgone');if(wgt){const tick=async()=>{try{const d=await(await fetch(wgt.dataset.status)).json();
+    const rows=wgt.id==='wgone'?[wgt]:$$('tbody tr[data-id]',wgt);rows.forEach(el=>{const x=d[el.dataset.id];if(!x)return;
+      $('.st',el).innerHTML=x.connected?'<span class="badge b-lunas">terhubung</span>':'<span class="badge b-nonaktif">menunggu router…</span>';$('.ago',el).textContent=x.ago;$('.ep',el).textContent=x.endpoint||''})}catch(e){}};setInterval(tick,5000)}
+  if(rf&&$('#via')){const via=$('#via'),vu=()=>{const wg=via.value==='wg';$('#row-host').hidden=wg;$('#row-wg').hidden=!wg;$('#hosthint').hidden=wg;$('#host').required=!wg};via.onchange=vu;vu()}
   if(rf){const ct=$('#ctype'),port=$('#port');const tls=$('#tlsopt'),lab=$('#ctlabel'),upd=()=>{tls.style.display=ct.value==='api'?'none':'';lab.textContent=ct.value};ct.onchange=upd;upd();
     const run=(btn,url,wait)=>async()=>{const b=$(btn),out=$('#testres');b.classList.add('loading');b.disabled=true;out.className='testres';out.textContent=wait;
       try{const r=await fetch(url,{method:'POST',body:new FormData(rf)});const t=await r.text();out.textContent=t;out.classList.add(t.startsWith('✅')?'ok':'bad')}

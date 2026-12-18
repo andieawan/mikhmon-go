@@ -231,3 +231,6 @@ select.act,.toolbar select{display:inline-block;width:auto;margin:0;padding:6px 
 .sysinfo .si:last-child{border-bottom:0}
 .sysinfo .k{color:var(--mut);font-size:13px}.sysinfo .v{font-size:13.5px;line-height:1.45;min-width:0;overflow-wrap:anywhere}
 @media (max-width:640px){.sysinfo .si{grid-template-columns:auto 1fr}.sysinfo .k{display:none}}
+pre.code{background:var(--field);border:1px solid var(--line-2);border-radius:var(--r-sm);padding:12px;font:12px/1.55 var(--mono);white-space:pre-wrap;word-break:break-all;max-height:340px;overflow:auto}
+ol.steps{padding-left:18px;margin:0}ol.steps li{margin:6px 0}
+.frow[hidden],.btngroup[hidden],p[hidden]{display:none!important}
