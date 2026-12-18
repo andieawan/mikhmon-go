@@ -1,6 +1,6 @@
 {{define "content"}}{{$r := printf "/r/%d" .Router.ID}}
 <div class="card" id="trafficpage" data-traffic="{{$r}}/api/traffic">
-  <label>Interface <select id="ifsel">{{range .Data}}<option {{if eq (index . "name") $.Router.Iface}}selected{{end}}>{{index . "name"}}</option>{{end}}</select></label>
+  <label>Interface <select id="ifsel">{{range .Data.Ifs}}<option {{if eq (index . "name") $.Data.Cur}}selected{{end}}>{{index . "name"}}</option>{{end}}</select></label>
   <canvas id="chart" height="220"></canvas>
   <p>RX <b id="t-rx">-</b> · TX <b id="t-tx">-</b></p>
 </div>

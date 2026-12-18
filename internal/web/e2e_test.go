@@ -491,3 +491,33 @@ func TestBillingIsolir(t *testing.T) {
 		t.Fatal("ringkasan/status lunas salah")
 	}
 }
+
+// Format kolom Mikhmon: "host:port" di IP dan nomor urut interface traffic.
+func TestMikhmonStyleRouterFields(t *testing.T) {
+	fake := newFake()
+	fake.tables["/interface"] = []map[string]any{{".id": "*1", "name": "ether1-wan"}, {".id": "*2", "name": "bridge-hotspot"}}
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	st.CreateAdmin("admin", "rahasia123")
+	app, _ := New(st)
+	ts := httptest.NewServer(app.Handler())
+	defer ts.Close()
+	jar, _ := cookiejar.New(nil)
+	cl := &http.Client{Jar: jar}
+	cl.PostForm(ts.URL+"/login", url.Values{"username": {"admin"}, "password": {"rahasia123"}})
+	resp, _ := cl.Get(ts.URL + "/routers/new")
+	b, _ := io.ReadAll(resp.Body)
+	csrf := csrfRe.FindStringSubmatch(string(b))[1]
+	resp, _ = cl.PostForm(ts.URL+"/routers/save", url.Values{"csrf": {csrf}, "session": {"rizky"}, "host": {ru.Host}, "port": {"443"},
+		"conn_type": {"rest"}, "username": {"rzk"}, "password": {"x"}, "insecure_tls": {"on"}, "iface": {"2"}, "currency": {"Rp"}})
+	b, _ = io.ReadAll(resp.Body)
+	if !strings.Contains(string(b), "Traffic bridge-hotspot") {
+		t.Fatalf("host:port / nomor interface tidak dikenali:\n%.2000s", b)
+	}
+	rt, _ := st.Router(1)
+	if rt.Host != ru.Hostname() || fmt.Sprint(rt.Port) != ru.Port() {
+		t.Fatalf("host/port tersimpan salah: %s %d", rt.Host, rt.Port)
+	}
+}

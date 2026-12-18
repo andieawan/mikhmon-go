@@ -341,7 +341,8 @@ func (s *Server) traffic(w http.ResponseWriter, r *http.Request, rt *store.Route
 		s.errorPage(w, r, rt, err)
 		return
 	}
-	s.render(w, r, "traffic", &Page{Title: "Traffic Monitor", Router: rt, Active: "traffic", Data: ifs})
+	s.render(w, r, "traffic", &Page{Title: "Traffic Monitor", Router: rt, Active: "traffic",
+		Data: map[string]any{"Ifs": ifs, "Cur": resolveIface(c, rt.Iface)}})
 }
 
 func (s *Server) scheduler(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {

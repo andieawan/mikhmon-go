@@ -41,11 +41,11 @@ type stats struct {
 	IncomeToday, IncomeMonth                                         float64
 	SoldToday, SoldMonth                                             int
 	Logs                                                             []ros.Item
-	Currency                                                         string
+	Currency, Iface                                                  string
 }
 
 func collectStats(rt *store.Router, c ros.Client) (*stats, error) {
-	st := &stats{Currency: rt.Currency}
+	st := &stats{Currency: rt.Currency, Iface: resolveIface(c, rt.Iface)}
 	res, err := c.Print("/system/resource", nil)
 	if err != nil {
 		return nil, err
@@ -127,10 +127,23 @@ func (s *Server) apiStats(w http.ResponseWriter, r *http.Request, rt *store.Rout
 		"income_today": fmtMoney(rt.Currency, st.IncomeToday), "income_month": fmtMoney(rt.Currency, st.IncomeMonth)})
 }
 
+// resolveIface: Mikhmon menyimpan interface traffic sebagai NOMOR URUT (1 = interface pertama).
+// Nama interface dipakai apa adanya.
+func resolveIface(c ros.Client, iface string) string {
+	n, err := strconv.Atoi(strings.TrimSpace(iface))
+	if err != nil || n < 1 {
+		return iface
+	}
+	if l, err := c.Print("/interface", nil, "name"); err == nil && n <= len(l) {
+		return l[n-1]["name"]
+	}
+	return iface
+}
+
 func (s *Server) apiTraffic(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	iface := r.URL.Query().Get("iface")
 	if iface == "" {
-		iface = rt.Iface
+		iface = resolveIface(c, rt.Iface)
 	}
 	res, err := c.Exec("/interface/monitor-traffic", map[string]string{"interface": iface, "once": ""})
 	if err != nil || len(res) == 0 {

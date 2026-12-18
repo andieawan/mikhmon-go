@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"net"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -187,6 +188,12 @@ func routerFromForm(r *http.Request) *store.Router {
 	}
 	def := map[string]int{"api": 8728, "api-ssl": 8729, "rest": 443}[rt.ConnType]
 	rt.Port = atoi("port", def)
+	// format Mikhmon: "host:port" di kolom IP (mis. sg-07.tunnel.web.id:9950) -> pisahkan
+	if h, p, err := net.SplitHostPort(rt.Host); err == nil {
+		if n, err := strconv.Atoi(p); err == nil && n > 0 && n < 65536 {
+			rt.Host, rt.Port = h, n
+		}
+	}
 	if rt.Reload < 5 {
 		rt.Reload = 5
 	}
