@@ -29,7 +29,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.5.0"
+const Version = "0.5.1"
 
 type Server struct {
 	st       *store.Store
@@ -93,7 +93,11 @@ func (s *Server) gc() {
 }
 
 var funcs = template.FuncMap{
-	"bytes":  fmtBytes,
+	"bytes": fmtBytes,
+	"failedMsg": func(m string) bool {
+		m = strings.ToLower(m)
+		return strings.Contains(m, "failed") || strings.Contains(m, "error")
+	},
 	"money":  fmtMoney,
 	"add":    func(a, b int) int { return a + b },
 	"get":    func(m map[string]string, k string) string { return m[k] },
@@ -131,8 +135,11 @@ func (s *Server) loadTemplates() error {
 
 func fmtBytes(v string) string {
 	n, err := strconv.ParseFloat(v, 64)
-	if err != nil || n == 0 {
+	if err != nil {
 		return v
+	}
+	if n == 0 {
+		return "0 B"
 	}
 	units := []string{"B", "KiB", "MiB", "GiB", "TiB"}
 	i := 0
@@ -273,6 +280,11 @@ func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, rt *store.Rou
 	s.render(w, r, "error", &Page{Title: "Galat", Router: rt, Data: err.Error()})
 }
 
+func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotFound)
+	s.render(w, r, "error", &Page{Title: "Tidak ditemukan", Data: "Halaman " + r.URL.Path + " tidak ditemukan (404)."})
+}
+
 func redirect(w http.ResponseWriter, r *http.Request, to string) {
 	http.Redirect(w, r, to, http.StatusSeeOther)
 }
@@ -368,6 +380,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /login", s.loginPost)
 	mux.HandleFunc("POST /logout", s.auth(s.logout))
 	mux.HandleFunc("GET /{$}", s.auth(s.home))
+	mux.HandleFunc("/", s.auth(s.notFound))
 	mux.HandleFunc("GET /account", s.auth(s.accountForm))
 	mux.HandleFunc("POST /account", s.auth(s.accountSave))
 

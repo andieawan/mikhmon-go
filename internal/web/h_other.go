@@ -316,6 +316,9 @@ func (s *Server) logPage(w http.ResponseWriter, r *http.Request, rt *store.Route
 	}
 	var rows []ros.Item
 	for i := len(all) - 1; i >= 0; i-- {
+		if dupLog(all[i]) {
+			continue
+		}
 		if topic == "all" || strings.Contains(all[i]["topics"], topic) {
 			rows = append(rows, all[i])
 		}
@@ -390,4 +393,10 @@ func (s *Server) systemPower(w http.ResponseWriter, r *http.Request, rt *store.R
 	go func() { time.Sleep(2 * time.Second); s.pool.invalidate(rt.ID) }()
 	s.flash(r, "Perintah "+op+" dikirim ke "+rt.Session+".")
 	redirect(w, r, "/")
+}
+
+// dupLog: RouterOS v7 dengan topic debug mencatat setiap event hotspot dua kali — sekali dengan
+// awalan "->: ". Baris berawalan itu disembunyikan agar log tidak dobel.
+func dupLog(it ros.Item) bool {
+	return strings.HasPrefix(it["message"], "->: ")
 }

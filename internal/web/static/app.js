@@ -44,7 +44,7 @@ function barChart(cv,labels,values,cur){
   ctx.font=(10.5*d)+'px sans-serif';ctx.fillStyle=cssVar('--mut');ctx.strokeStyle=cssVar('--line');ctx.lineWidth=d;
   for(let g=0;g<=4;g++){const y=padT+(H-padT-padB)*g/4;ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W,y);ctx.stroke();ctx.fillText(shortMoney(max*(1-g/4)),4*d,y+4*d)}
   const step=Math.ceil(n/14),grad=ctx.createLinearGradient(0,padT,0,H-padB);grad.addColorStop(0,'#7c5cff');grad.addColorStop(1,'#4f7cff');
-  values.forEach((v,i)=>{const h=(H-padT-padB)*v/max,x=padL+i*bw+bw*.18,w=bw*.64,y=H-padB-h;ctx.fillStyle=v?grad:cssVar('--line');
+  values.forEach((v,i)=>{const h=(H-padT-padB)*v/max,w=Math.min(bw*.64,56*d),x=padL+i*bw+(bw-w)/2,y=H-padB-h;ctx.fillStyle=v?grad:cssVar('--line');
     const rr=Math.min(4*d,w/2,h);ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,w,Math.max(h,v?2:1),[rr,rr,0,0]);else ctx.rect(x,y,w,Math.max(h,1));ctx.fill();
     if(i%step===0){ctx.fillStyle=cssVar('--mut');let l=String(labels[i]);if(l.length>9)l=l.slice(0,9);ctx.fillText(l,x,H-7*d)}});
   cv.title=labels.map((l,i)=>l+': '+(cur||'')+' '+Math.round(values[i]).toLocaleString('id-ID')).join('\n')}
@@ -82,6 +82,13 @@ document.addEventListener('DOMContentLoaded',()=>{
   // tombol loading saat submit (kecuali form target _blank)
   document.addEventListener('submit',e=>{const f=e.target;if(e.defaultPrevented||f.target==='_blank'||f.method==='get')return;
     const b=e.submitter||$('button:not([type=button])',f);if(b&&b.classList.contains('btn')){setTimeout(()=>{b.classList.add('loading');b.disabled=true},0)}});
+  // indikator pindah halaman: server bisa butuh beberapa detik menunggu router
+  const nb=document.createElement('div');nb.id='navbar';document.body.appendChild(nb);
+  const navStart=()=>{nb.classList.remove('on');void nb.offsetWidth;nb.classList.add('on')};
+  document.addEventListener('click',e=>{const a=e.target.closest&&e.target.closest('a[href]');if(!a||e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+    if(a.target||a.hasAttribute('download')||a.origin!==location.origin||a.getAttribute('href').startsWith('#')||a.href.startsWith('javascript:'))return;navStart()});
+  document.addEventListener('submit',e=>{const f=e.target;if(!e.defaultPrevented&&f.target!=='_blank')setTimeout(()=>{if(!e.defaultPrevented)navStart()},0)});
+  addEventListener('pageshow',()=>nb.classList.remove('on'));
   addEventListener('pageshow',()=>$$('.btn.loading').forEach(b=>{b.classList.remove('loading');b.disabled=false}));
   // tabel: label untuk tampilan kartu di HP + hitung baris terpilih
   $$('table.tbl').forEach(t=>{const hs=$$('thead th',t).map(th=>th.textContent.trim());if(!hs.length)return;t.classList.add('cards');

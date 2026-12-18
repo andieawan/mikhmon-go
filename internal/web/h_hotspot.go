@@ -156,7 +156,7 @@ func (s *Server) collectStats(rt *store.Router, c ros.Client) (*stats, error) {
 		tasks = append(tasks, func(c ros.Client) {
 			if lg, err := c.Print("/log", nil, "time", "topics", "message"); err == nil {
 				for i := len(lg) - 1; i >= 0 && len(st.Logs) < 10; i-- {
-					if strings.Contains(lg[i]["topics"], "hotspot") {
+					if strings.Contains(lg[i]["topics"], "hotspot") && !dupLog(lg[i]) {
 						st.Logs = append(st.Logs, lg[i])
 					}
 				}

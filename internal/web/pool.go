@@ -35,14 +35,25 @@ type routerPool struct {
 type pconn struct {
 	c        ros.Client
 	gen      int
-	lastUsed time.Time
+	lastUsed time.Time // terakhir dipakai request sungguhan
+	lastPing time.Time // terakhir dicek keepalive
 }
+
+// Koneksi lewat tunnel/NAT sering diputus diam-diam bila lama tidak ada trafik; request pertama
+// setelahnya harus menunggu timeout + sambung ulang (bisa >10 detik). Keepalive ringan menjaga
+// koneksi tetap hidup dan membuang yang mati sebelum dipakai user.
+const (
+	keepaliveEvery = 20 * time.Second
+	pingTimeout    = 5 * time.Second
+	idleClose      = 30 * time.Minute
+)
 
 func newPool() *pool {
 	p := &pool{routers: map[int64]*routerPool{}}
 	go func() {
-		for range time.Tick(time.Minute) {
-			p.closeIdle(5 * time.Minute)
+		for range time.Tick(keepaliveEvery) {
+			p.closeIdle(idleClose)
+			p.keepalive()
 		}
 	}()
 	return p
@@ -110,7 +121,11 @@ func (rp *routerPool) borrow(wait bool) (ros.Client, func(), error) {
 		rp.open++
 		rt, gen := rp.rt, rp.gen
 		rp.mu.Unlock()
+		t0 := time.Now()
 		c, err := dial(&rt)
+		if d := time.Since(t0); d > 2*time.Second || debugRos {
+			log.Printf("[ros %s] dial %v err=%v", rt.Session, d.Round(time.Millisecond), err)
+		}
 		if err != nil {
 			rp.mu.Lock()
 			rp.open--
@@ -175,6 +190,67 @@ func (p *pool) closeIdle(idle time.Duration) {
 		rp.idle = keep
 		rp.mu.Unlock()
 	}
+}
+
+// keepalive mengirim perintah ringan ke koneksi menganggur. Koneksi dikeluarkan dari daftar idle
+// selama dicek; yang gagal/terlalu lama dibuang (request berikutnya akan dial baru).
+func (p *pool) keepalive() {
+	p.mu.Lock()
+	list := make([]*routerPool, 0, len(p.routers))
+	for _, rp := range p.routers {
+		list = append(list, rp)
+	}
+	p.mu.Unlock()
+	for _, rp := range list {
+		rp.mu.Lock()
+		var check []*pconn
+		keep := rp.idle[:0]
+		for _, pc := range rp.idle {
+			last := pc.lastUsed
+			if pc.lastPing.After(last) {
+				last = pc.lastPing
+			}
+			if time.Since(last) >= keepaliveEvery-time.Second {
+				check = append(check, pc)
+			} else {
+				keep = append(keep, pc)
+			}
+		}
+		rp.idle = keep
+		rp.mu.Unlock()
+		for _, pc := range check {
+			go rp.ping(pc)
+		}
+	}
+}
+
+func (rp *routerPool) ping(pc *pconn) {
+	done := make(chan error, 1)
+	go func() {
+		_, err := pc.c.Print("/system/identity", nil, "name")
+		done <- err
+	}()
+	var err error
+	select {
+	case err = <-done:
+	case <-time.After(pingTimeout):
+		err = fmt.Errorf("ping timeout")
+		pc.c.Close() // membuka blokir Read
+	}
+	rp.mu.Lock()
+	defer rp.mu.Unlock()
+	if err != nil || pc.gen != rp.gen {
+		if err == nil {
+			pc.c.Close()
+		} else if debugRos {
+			log.Printf("[ros %s] keepalive: buang koneksi: %v", rp.rt.Session, err)
+		}
+		rp.open--
+	} else {
+		pc.lastPing = time.Now()
+		rp.idle = append(rp.idle, pc)
+	}
+	rp.cond.Signal()
 }
 
 // retryClient: jika koneksi ternyata putus (router reboot, timeout), sambung ulang lalu ulangi
