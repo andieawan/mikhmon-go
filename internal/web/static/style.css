@@ -181,3 +181,28 @@ body.bare .btn{color:#fff}
   .filters input:not([type=checkbox]),.filters select{flex:1 1 140px}
 }
 @media (max-width:520px){.grid4{gap:10px}.tile b{font-size:21px}.pagehead h1{font-size:19px}.vgrid{grid-template-columns:repeat(2,1fr)}}
+
+/* form ala Mikhmon (label kiri, isian kanan) */
+.frow{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center;margin-bottom:12px}.frow>span{color:var(--fg-2);font-weight:500}
+.frow input,.frow select{margin-top:0}.pwbox{display:flex;gap:0}.pwbox input{border-radius:var(--r-sm) 0 0 var(--r-sm)}
+.pwbox label.chk{margin:0;padding:0 12px;border:1px solid var(--line-2);border-left:0;border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--panel-2)}
+.addon{display:flex}.addon input,.addon select{border-radius:var(--r-sm) 0 0 var(--r-sm)}
+.addon em{font-style:normal;display:grid;place-items:center;padding:0 14px;border:1px solid var(--line-2);border-left:0;border-radius:0 var(--r-sm) var(--r-sm) 0;background:var(--panel-2);color:var(--mut)}
+.btngroup{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:6px}
+.testres{margin-top:12px;padding:0;font-size:13px}.testres.ok,.testres.bad{padding:10px 12px;border-radius:var(--r-sm)}
+.testres.ok{background:color-mix(in srgb,var(--ok) 14%,transparent);color:var(--ok)}.testres.bad{background:color-mix(in srgb,var(--bad) 14%,transparent);color:var(--bad)}
+details.adv{margin:4px 0 8px}details.adv summary{margin-bottom:8px}
+.idlepill{display:flex;align-items:center;gap:6px;height:38px;padding:0 12px;border:1px solid var(--line);border-radius:10px;color:var(--mut);font-variant-numeric:tabular-nums}
+.idlepill.warn{color:var(--bad);border-color:var(--bad)}
+@media (max-width:900px){.frow{grid-template-columns:1fr;gap:4px}.idlepill{padding:0 8px}.idlepill .i{display:none}}
+
+/* scrollbar menyatu dengan tema */
+*{scrollbar-width:thin;scrollbar-color:var(--line-2) transparent}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:transparent}
+*::-webkit-scrollbar-thumb{background:var(--line-2);border-radius:20px;border:3px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-thumb:hover{background:var(--mut);border:2px solid transparent;background-clip:padding-box}
+*::-webkit-scrollbar-corner{background:transparent}
+.side{scrollbar-gutter:stable}.side:not(:hover){scrollbar-color:transparent transparent}
+.side:not(:hover)::-webkit-scrollbar-thumb{background:transparent}
+.idlepill[hidden]{display:none}

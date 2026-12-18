@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"mikhmon-go/internal/store"
 )
@@ -519,5 +520,36 @@ func TestMikhmonStyleRouterFields(t *testing.T) {
 	rt, _ := st.Router(1)
 	if rt.Host != ru.Hostname() || fmt.Sprint(rt.Port) != ru.Port() {
 		t.Fatalf("host/port tersimpan salah: %s %d", rt.Host, rt.Port)
+	}
+}
+
+func TestIdleTimeout(t *testing.T) {
+	fake := newFake()
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	st.CreateAdmin("admin", "rahasia123")
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "x", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, IdleTimeout: 1})
+	app, _ := New(st)
+	ts := httptest.NewServer(app.Handler())
+	defer ts.Close()
+	jar, _ := cookiejar.New(nil)
+	cl := &http.Client{Jar: jar}
+	cl.PostForm(ts.URL+"/login", url.Values{"username": {"admin"}, "password": {"rahasia123"}})
+	if r, _ := cl.Get(ts.URL + "/r/1/"); r.Request.URL.Path != "/r/1/" {
+		t.Fatal("harus bisa buka dashboard")
+	}
+	app.mu.Lock()
+	for _, ss := range app.sessions {
+		ss.Active = time.Now().Add(-2 * time.Minute)
+	}
+	app.mu.Unlock()
+	r, _ := cl.Get(ts.URL + "/r/1/")
+	b, _ := io.ReadAll(r.Body)
+	if r.Request.URL.Path != "/login" || !strings.Contains(string(b), "idle timeout") {
+		t.Fatalf("harus keluar karena idle, dapat %s", r.Request.URL)
 	}
 }

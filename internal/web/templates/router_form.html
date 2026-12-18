@@ -1,38 +1,46 @@
-{{define "content"}}{{$r := .Data}}
-<div class="card">
-  <h2>{{if $r.ID}}Edit Router {{$r.Session}}{{else}}Tambah Router{{end}}</h2>
-  <form method="post" action="/routers/save" id="rform">
-    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$r.ID}}">
-    <div class="cols">
-      <fieldset><legend>Koneksi MikroTik</legend>
-        <label>Nama Session <input name="session" value="{{$r.Session}}" required pattern="[A-Za-z0-9._\-]{1,40}" placeholder="mis. hotspot-sekolah"></label>
-        <label>Jenis Koneksi
-          <select name="conn_type" id="ctype">
-            <option value="api" {{if eq $r.ConnType "api"}}selected{{end}}>API (8728)</option>
-            <option value="api-ssl" {{if eq $r.ConnType "api-ssl"}}selected{{end}}>API-SSL (8729)</option>
-            <option value="rest" {{if eq $r.ConnType "rest"}}selected{{end}}>REST HTTPS (ROS v7)</option>
-          </select></label>
-        <label>IP / Host <input name="host" value="{{$r.Host}}" required placeholder="192.168.88.1 atau host:port"><span class="muted small">Boleh format Mikhmon <code>host:port</code>, mis. tunnel <code>sg-07.tunnel.web.id:9950</code> — port otomatis dipisah.</span></label>
-        <label>Port <input name="port" id="port" type="number" value="{{$r.Port}}"></label>
-        <label>Username <input name="username" value="{{$r.Username}}" required autocomplete="off"></label>
-        <label>Password <input type="password" name="password" autocomplete="new-password" {{if not $r.ID}}required{{end}} placeholder="{{if $r.ID}}kosongkan jika tidak diubah{{end}}"></label>
-        <label class="chk"><input type="checkbox" name="insecure_tls" {{if $r.InsecureTLS}}checked{{end}}> Terima sertifikat self-signed (API-SSL/REST)</label>
-      </fieldset>
-      <fieldset><legend>Hotspot & Tampilan</legend>
-        <label>Hotspot Name <input name="hotspot_name" value="{{$r.HotspotName}}" placeholder="Nama di voucher"></label>
-        <label>DNS Name <input name="dns_name" value="{{$r.DNSName}}" placeholder="hotspot.net"></label>
-        <label>Mata Uang <input name="currency" value="{{$r.Currency}}"></label>
-        <label>Auto Reload Dashboard (detik) <input name="reload" type="number" min="5" value="{{$r.Reload}}"></label>
-        <label>Interface Traffic <input name="iface" value="{{$r.Iface}}" placeholder="ether1"><span class="muted small">Nama interface (ether1) atau nomor urut seperti di Mikhmon (1 = interface pertama).</span></label>
-        <label>Idle Timeout (menit) <input name="idle_timeout" type="number" value="{{$r.IdleTimeout}}"></label>
-        <label class="chk"><input type="checkbox" name="live_report" {{if $r.LiveReport}}checked{{end}}> Live report</label>
-      </fieldset>
+{{define "content"}}{{$r := .Data.R}}
+<form method="post" action="/routers/save" id="rform" autocomplete="off">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$r.ID}}">
+<div class="cols">
+  <div>
+    <div class="card"><h3>{{icon "tag"}} Session</h3>
+      <div class="frow"><span>Session Name</span><input name="session" value="{{$r.Session}}" required pattern="[A-Za-z0-9._\-]{1,40}" placeholder="mis. rizky"></div>
     </div>
-    <div class="row">
-      <button type="button" class="btn" id="btntest">{{icon "plug"}}Tes Koneksi</button>
-      <button class="btn primary">{{icon "save"}}Simpan</button>
-      <span id="testres" class="muted"></span>
+    <div class="card"><h3>{{icon "server"}} MikroTik</h3>
+      <div class="frow"><span>IP MikroTik</span><input name="host" value="{{.Data.HostPort}}" required placeholder="192.168.88.1 atau host:port"></div>
+      <div class="frow"><span>Username</span><input name="username" value="{{$r.Username}}" required></div>
+      <div class="frow"><span>Password</span>
+        <div>{{if $r.ID}}<div class="muted small">Bila tidak diubah, biarkan kosong</div>{{end}}
+          <div class="pwbox"><input type="password" name="password" id="pw" autocomplete="new-password" {{if not $r.ID}}required{{end}}>
+          <label class="chk" title="Tampilkan password"><input type="checkbox" onclick="pw.type=this.checked?'text':'password'"></label></div>
+          {{if $r.ID}}<div class="muted small">Password sengaja tidak ditampilkan demi keamanan.</div>{{end}}</div></div>
+      <details class="adv" {{if ne $r.ConnType "api"}}open{{end}}><summary class="muted small">Jenis koneksi: <b id="ctlabel">{{$r.ConnType}}</b> (ubah)</summary>
+        <div class="frow"><span>Koneksi</span><select name="conn_type" id="ctype">
+          <option value="api" {{if eq $r.ConnType "api"}}selected{{end}}>API — default port 8728</option>
+          <option value="api-ssl" {{if eq $r.ConnType "api-ssl"}}selected{{end}}>API-SSL — default port 8729</option>
+          <option value="rest" {{if eq $r.ConnType "rest"}}selected{{end}}>REST HTTPS (ROS v7) — default port 443</option></select></div>
+        <label class="chk" id="tlsopt"><input type="checkbox" name="insecure_tls" {{if $r.InsecureTLS}}checked{{end}}> Terima sertifikat self-signed (API-SSL/REST)</label>
+      </details>
+      <p class="muted small">Port non-default tulis di belakang IP, mis. <code>sg-07.tunnel.web.id:9950</code> atau <code>192.168.110.110:8777</code>.</p>
+      <div class="btngroup">
+        <button class="btn primary">{{icon "save"}}Save</button>
+        <button type="button" class="btn" id="btntest">{{icon "plug"}}Connect</button>
+        <button type="button" class="btn" id="btnping">{{icon "activity"}}Ping</button>
+      </div>
+      <div id="testres" class="testres" aria-live="polite"></div>
     </div>
-  </form>
+  </div>
+  <div class="card"><h3>{{icon "wifi"}} Mikhmon Data</h3>
+    <div class="frow"><span>Hotspot Name</span><input name="hotspot_name" value="{{$r.HotspotName}}"></div>
+    <div class="frow"><span>DNS Name</span><input name="dns_name" value="{{$r.DNSName}}"></div>
+    <div class="frow"><span>Currency</span><input name="currency" value="{{$r.Currency}}"></div>
+    <div class="frow"><span>Auto load</span><div class="addon"><input name="reload" type="number" min="5" value="{{$r.Reload}}"><em>sec</em></div></div>
+    <div class="frow"><span>Idle Timeout</span><div class="addon"><select name="idle_timeout">
+      {{range $v := .Data.Idles}}<option value="{{$v}}" {{if eq $v $r.IdleTimeout}}selected{{end}}>{{if eq $v 0}}Disable{{else}}{{$v}}{{end}}</option>{{end}}</select><em>min</em></div></div>
+    <div class="frow"><span>Traffic Interface</span><input name="iface" value="{{$r.Iface}}" placeholder="1 atau ether1"></div>
+    <div class="frow"><span>Live Report</span><select name="live_report"><option value="">Disable</option><option value="on" {{if $r.LiveReport}}selected{{end}}>Enable</option></select></div>
+    <p class="muted small">Traffic Interface boleh nomor urut seperti Mikhmon (1 = interface pertama) atau nama (ether1). Idle Timeout: keluar otomatis bila tidak ada aktivitas.</p>
+  </div>
 </div>
+</form>
 {{end}}

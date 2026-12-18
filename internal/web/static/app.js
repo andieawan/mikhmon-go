@@ -62,6 +62,11 @@ function openPalette(){const dlg=$('#palette');if(!dlg)return;const items=$$('#s
   dlg.onclick=e=>{if(e.target===dlg)dlg.close()}}
 
 document.addEventListener('DOMContentLoaded',()=>{
+  // hitung mundur idle timeout (seperti Mikhmon); habis -> muat ulang, server mengeluarkan sesi
+  const idleMin=+document.body.dataset.idle||0,pill=$('#idlepill');
+  if(idleMin&&pill){let left=idleMin*60;pill.hidden=false;const b=$('b',pill);
+    const show=()=>{b.textContent=Math.floor(left/60)+':'+String(left%60).padStart(2,'0');pill.classList.toggle('warn',left<=60)};show();
+    setInterval(()=>{left--;if(left<=0){location.reload();return}show()},1000)}
   // tema
   $$('[data-theme-toggle]').forEach(b=>b.onclick=()=>{const h=document.documentElement,t=h.dataset.theme==='dark'?'light':'dark';h.dataset.theme=t;
     try{localStorage.setItem('mg-theme',t)}catch(e){}drawCharts()});
@@ -91,13 +96,11 @@ document.addEventListener('DOMContentLoaded',()=>{
   const tp=$('#trafficpage');if(tp){const sel=$('#ifsel');const reset=trafficChart(tp.dataset.traffic,()=>sel.value);sel.onchange=reset}
   // form router
   const rf=$('#rform');
-  if(rf){const ct=$('#ctype'),port=$('#port');ct.onchange=()=>{port.value={'api':8728,'api-ssl':8729,'rest':443}[ct.value];syncPort()};
-    // format Mikhmon host:port -> isi kolom port otomatis supaya tidak membingungkan
-    const host=$('input[name=host]',rf),syncPort=()=>{const m=host.value.trim().match(/^[^:\[\]]+:(\d{1,5})$/);if(m){port.value=m[1];port.readOnly=true;port.title='Diambil dari kolom IP / Host'}else{port.readOnly=false;port.title=''}};
-    host.addEventListener('input',syncPort);syncPort();
-    $('#btntest').onclick=async e=>{const b=e.currentTarget,out=$('#testres');b.classList.add('loading');b.disabled=true;out.textContent='Menghubungkan…';
-      try{const r=await fetch('/routers/test',{method:'POST',body:new FormData(rf)});out.textContent=await r.text()}catch(err){out.textContent='Gagal: '+err}
-      b.classList.remove('loading');b.disabled=false}}
+  if(rf){const ct=$('#ctype'),port=$('#port');const tls=$('#tlsopt'),lab=$('#ctlabel'),upd=()=>{tls.style.display=ct.value==='api'?'none':'';lab.textContent=ct.value};ct.onchange=upd;upd();
+    const run=(btn,url,wait)=>async()=>{const b=$(btn),out=$('#testres');b.classList.add('loading');b.disabled=true;out.className='testres';out.textContent=wait;
+      try{const r=await fetch(url,{method:'POST',body:new FormData(rf)});const t=await r.text();out.textContent=t;out.classList.add(t.startsWith('✅')?'ok':'bad')}
+      catch(err){out.textContent='Gagal: '+err;out.classList.add('bad')}b.classList.remove('loading');b.disabled=false};
+    $('#btntest').onclick=run('#btntest','/routers/test','Menghubungkan ke router…');$('#btnping').onclick=run('#btnping','/routers/ping','Ping…')}
   // preview template voucher
   const tf=$('#tplform');
   if(tf){$('#btnprev').onclick=async()=>{const r=await fetch('/templates/preview',{method:'POST',body:new FormData(tf)});const html=await r.text();

@@ -58,7 +58,11 @@ func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/setup")
 		return
 	}
-	s.render(w, r, "login", &Page{Title: "Login"})
+	p := &Page{Title: "Login"}
+	if r.URL.Query().Get("idle") == "1" {
+		p.Flash = "Sesi berakhir karena tidak ada aktivitas (idle timeout). Silakan masuk lagi."
+	}
+	s.render(w, r, "login", p)
 }
 
 func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
@@ -156,7 +160,25 @@ func (s *Server) routerForm(w http.ResponseWriter, r *http.Request) {
 		}
 		rt.Password = "" // tidak ditampilkan; kosong = tidak diubah
 	}
-	s.render(w, r, "router_form", &Page{Title: "Pengaturan Router", Data: rt, Active: "routers"})
+	s.render(w, r, "router_form", &Page{Title: "Session Settings", Router: routerCtx(rt), Data: routerFormData(rt), Active: "routers"})
+}
+
+// routerCtx: tampilkan menu router di sidebar hanya untuk router yang sudah tersimpan.
+func routerCtx(rt *store.Router) *store.Router {
+	if rt.ID == 0 {
+		return nil
+	}
+	return rt
+}
+
+var idleChoices = []int{0, 5, 10, 15, 20, 30, 60}
+
+func routerFormData(rt *store.Router) map[string]any {
+	hp := rt.Host
+	if def := map[string]int{"api": 8728, "api-ssl": 8729, "rest": 443}[rt.ConnType]; rt.Port != 0 && rt.Port != def && hp != "" {
+		hp = net.JoinHostPort(rt.Host, strconv.Itoa(rt.Port))
+	}
+	return map[string]any{"R": rt, "HostPort": hp, "Idles": idleChoices}
 }
 
 func routerFromForm(r *http.Request) *store.Router {
@@ -177,7 +199,7 @@ func routerFromForm(r *http.Request) *store.Router {
 		Currency:    strings.TrimSpace(r.FormValue("currency")),
 		Reload:      atoi("reload", 10),
 		Iface:       strings.TrimSpace(r.FormValue("iface")),
-		IdleTimeout: atoi("idle_timeout", 10),
+		IdleTimeout: atoi("idle_timeout", 0),
 		LiveReport:  r.FormValue("live_report") == "on",
 		InsecureTLS: r.FormValue("insecure_tls") == "on",
 	}
@@ -205,7 +227,7 @@ func (s *Server) routerSave(w http.ResponseWriter, r *http.Request) {
 	rt := routerFromForm(r)
 	fail := func(msg string) {
 		rt.Password = ""
-		s.render(w, r, "router_form", &Page{Title: "Pengaturan Router", Data: rt, Flash: msg, Active: "routers"})
+		s.render(w, r, "router_form", &Page{Title: "Session Settings", Router: routerCtx(rt), Data: routerFormData(rt), Flash: msg, Active: "routers"})
 	}
 	if !reSession.MatchString(rt.Session) {
 		fail("Nama session 1–40 karakter (huruf, angka, . _ -).")
@@ -253,6 +275,27 @@ func (s *Server) routerTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	fmt.Fprintf(w, "✅ Terhubung: %s — RouterOS %s", res[0]["board-name"], res[0]["version"])
+}
+
+// routerPing: cek apakah host:port router terjangkau (TCP) dan berapa lama.
+func (s *Server) routerPing(w http.ResponseWriter, r *http.Request) {
+	rt := routerFromForm(r)
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	addr := net.JoinHostPort(rt.Host, strconv.Itoa(rt.Port))
+	var total time.Duration
+	ok := 0
+	for i := 0; i < 3; i++ {
+		t0 := time.Now()
+		c, err := net.DialTimeout("tcp", addr, 3*time.Second)
+		if err != nil {
+			fmt.Fprintf(w, "❌ %s tidak terjangkau: %v", addr, err)
+			return
+		}
+		c.Close()
+		total += time.Since(t0)
+		ok++
+	}
+	fmt.Fprintf(w, "✅ %s terjangkau — rata-rata %d ms (3x)", addr, (total / time.Duration(ok)).Milliseconds())
 }
 
 func (s *Server) routerDelete(w http.ResponseWriter, r *http.Request) {

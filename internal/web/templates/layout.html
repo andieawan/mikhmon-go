@@ -10,7 +10,7 @@
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f7cff'/%3E%3Cpath d='M8 21a11 11 0 0 1 16 0M11 17.5a7 7 0 0 1 10 0' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='24' r='2' fill='white'/%3E%3C/svg%3E">
 <script src="/static/app.js?v={{ver}}" defer></script>
 </head>
-<body class="{{if .Bare}}bare{{else if .Admin}}app{{else}}auth{{end}}">
+<body class="{{if .Bare}}bare{{else if .Admin}}app{{else}}auth{{end}}"{{with .Router}}{{if .IdleTimeout}} data-idle="{{.IdleTimeout}}"{{end}}{{end}}>
 {{if .Bare}}{{template "content" .}}{{else}}
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
 <defs>
@@ -76,6 +76,7 @@
       {{range .Routers}}<option value="/r/{{.ID}}/" {{if $.Router}}{{if eq .ID $.Router.ID}}selected{{end}}{{end}}>{{.Session}}</option>{{end}}
     </select></label>{{end}}
   <div class="top-right">
+    <span class="idlepill" id="idlepill" title="Keluar otomatis bila tidak ada aktivitas" hidden>{{icon "clock"}}<b></b></span>
     <button class="searchbtn" type="button" data-palette aria-label="Cari menu">{{icon "search"}}<span>Cari menu…</span><kbd>Ctrl K</kbd></button>
     <button class="iconbtn" type="button" data-theme-toggle aria-label="Ganti tema"><span class="t-dark">{{icon "moon"}}</span><span class="t-light">{{icon "sun"}}</span></button>
     <details class="usermenu"><summary class="iconbtn" aria-label="Akun">{{icon "user"}}</summary>

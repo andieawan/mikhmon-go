@@ -2,6 +2,7 @@
 package web
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -28,7 +29,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.4.0"
+const Version = "0.4.1"
 
 type Server struct {
 	st       *store.Store
@@ -42,6 +43,7 @@ type Server struct {
 
 type session struct {
 	AdminID  int64
+	Active   time.Time // aktivitas terakhir pengguna (bukan auto-refresh)
 	CSRF     string
 	LastSeen time.Time
 	Flash    string
@@ -53,6 +55,8 @@ type failInfo struct {
 }
 
 const sessionIdle = 60 * time.Minute
+
+type idleKey struct{}
 
 // noWorker dimatikan di tes.
 var noWorker = false
@@ -202,7 +206,7 @@ func (s *Server) getSession(r *http.Request) (string, *session) {
 func (s *Server) newSession(w http.ResponseWriter, r *http.Request, adminID int64) {
 	tok := randHex(24)
 	s.mu.Lock()
-	s.sessions[tok] = &session{AdminID: adminID, CSRF: randHex(16), LastSeen: time.Now()}
+	s.sessions[tok] = &session{AdminID: adminID, CSRF: randHex(16), LastSeen: time.Now(), Active: time.Now()}
 	s.mu.Unlock()
 	http.SetCookie(w, &http.Cookie{Name: "mgsess", Value: s.sign(tok), Path: "/", HttpOnly: true,
 		SameSite: http.SameSiteLaxMode, Secure: r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"})
@@ -295,6 +299,14 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 			redirect(w, r, "/login")
 			return
 		}
+		// catat lama tidak aktif (untuk Idle Timeout per router); permintaan auto-refresh /api/ tidak dihitung aktivitas
+		s.mu.Lock()
+		idle := time.Since(ss.Active)
+		if !strings.Contains(r.URL.Path, "/api/") {
+			ss.Active = time.Now()
+		}
+		s.mu.Unlock()
+		r = r.WithContext(context.WithValue(r.Context(), idleKey{}, idle))
 		if r.Method == http.MethodPost {
 			r.ParseMultipartForm(8 << 20)
 			if !hmac.Equal([]byte(r.FormValue("csrf")), []byte(ss.CSRF)) {
@@ -313,6 +325,19 @@ func (s *Server) withRouter(h func(http.ResponseWriter, *http.Request, *store.Ro
 		rt, err := s.st.Router(id)
 		if err != nil {
 			http.NotFound(w, r)
+			return
+		}
+		if idle, _ := r.Context().Value(idleKey{}).(time.Duration); rt.IdleTimeout > 0 && idle > time.Duration(rt.IdleTimeout)*time.Minute {
+			if tok, _ := s.getSession(r); tok != "" {
+				s.mu.Lock()
+				delete(s.sessions, tok)
+				s.mu.Unlock()
+			}
+			if strings.Contains(r.URL.Path, "/api/") {
+				http.Error(w, "idle timeout", http.StatusUnauthorized)
+				return
+			}
+			redirect(w, r, "/login?idle=1")
 			return
 		}
 		c, release, err := s.pool.acquire(rt)
@@ -357,6 +382,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /routers/{id}/edit", s.auth(s.routerForm))
 	mux.HandleFunc("POST /routers/save", s.auth(s.routerSave))
 	mux.HandleFunc("POST /routers/test", s.auth(s.routerTest))
+	mux.HandleFunc("POST /routers/ping", s.auth(s.routerPing))
 	mux.HandleFunc("POST /routers/{id}/delete", s.auth(s.routerDelete))
 
 	r := func(pattern string, h func(http.ResponseWriter, *http.Request, *store.Router, ros.Client)) {
