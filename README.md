@@ -38,6 +38,26 @@ Buka `http://IP-SERVER:8080`, buat admin, lalu tambahkan router.
 
 Port dan zona waktu diatur di `/etc/default/mikhmon-go`, lalu `systemctl restart mikhmon-go`.
 
+## Instalasi sebagai image OCI (Proxmox VE 9.1+)
+
+Image multi-arsitektur (amd64 & arm64) dibangun otomatis oleh GitHub Actions: **`ghcr.io/andieawan/mikhmon-go`**.
+
+1. **Ambil image:** di node Proxmox → storage `local` → **CT Templates** → **Pull from OCI Registry** → isi `ghcr.io/andieawan/mikhmon-go`, tag `latest` → **Pull**.
+   (Alternatif tanpa internet: unduh `mikhmon-go-vX.Y.Z-amd64.tar` dari halaman Releases lalu **Upload** ke CT Templates.)
+2. **Buat CT** dari image itu: unprivileged, 1 core, RAM 256–512 MB, disk 1 GB, network IP statis di jaringan yang bisa menjangkau router.
+3. **Sebelum CT dinyalakan**, tambahkan volume data: CT → **Resources → Add → Mount Point**, path **`/data`**, ukuran 1 GB.
+   Tanpa mount point ini, data (admin, router, template) hilang saat CT dibuat ulang.
+4. (Opsional) CT → **Options → Environment**: `MG_ADDR` (default `:8080`), `TZ` (default `Asia/Jakarta`).
+5. Start CT, buka `http://IP-CT:8080`.
+
+**Update versi OCI:** pull ulang tag `latest`, buat CT baru dari image terbaru, lalu pindahkan volume `/data` dari CT lama
+(CT lama dimatikan → Resources → pilih Mount Point → **Volume Action → Reassign Owner** ke CT baru, path `/data`), lalu start CT baru.
+
+**Reset password di CT OCI:** `pct exec <ID-CT> -- mikhmon-go -data /data -reset-password admin:PasswordBaru123`
+(lalu restart CT).
+
+> Dukungan OCI di Proxmox masih berstatus *technology preview*. Kalau ada kendala, gunakan cara LXC Ubuntu + `install.sh` di atas.
+
 ## Update
 
 ```bash

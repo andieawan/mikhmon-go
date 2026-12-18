@@ -1,0 +1,23 @@
+# syntax=docker/dockerfile:1
+# Image OCI Mikhmon-Go — bisa dipakai Proxmox VE 9.1+ (CT dari image OCI), Docker, atau Podman.
+FROM golang:1.24-alpine AS build
+RUN apk add --no-cache build-base
+WORKDIR /src
+COPY go.mod go.sum ./
+RUN go mod download
+COPY . .
+RUN CGO_ENABLED=1 go build -trimpath -tags "sqlite_omit_load_extension timetzdata" -ldflags "-s -w" -o /out/mikhmon-go .
+
+FROM alpine:3.22
+RUN apk add --no-cache ca-certificates tzdata && mkdir -p /data
+COPY --from=build /out/mikhmon-go /usr/local/bin/mikhmon-go
+ENV MG_ADDR=:8080 \
+    MG_DATA=/data \
+    TZ=Asia/Jakarta
+VOLUME ["/data"]
+EXPOSE 8080
+LABEL org.opencontainers.image.title="Mikhmon-Go" \
+      org.opencontainers.image.description="Panel Hotspot & PPP MikroTik (RouterOS v6/v7)" \
+      org.opencontainers.image.source="https://github.com/andieawan/mikhmon-go" \
+      org.opencontainers.image.licenses="GPL-2.0-or-later"
+ENTRYPOINT ["/usr/local/bin/mikhmon-go"]
