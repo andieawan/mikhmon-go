@@ -22,7 +22,7 @@
   <h3>{{if $d.Name}}Edit: {{$d.Name}}{{else}}Template Baru{{end}}</h3>
   <form method="post" action="/templates/save" id="tplform">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
-    <label>Nama <input name="name" value="{{$d.Name}}" required pattern="[A-Za-z0-9._-]{1,40}"></label>
+    <label>Nama <input name="name" value="{{$d.Name}}" required pattern="[A-Za-z0-9._\-]{1,40}"></label>
     <label>Isi template (boleh tempel langsung template Mikhmon/PHP)
       <textarea name="source" rows="18" spellcheck="false" class="code">{{$d.Source}}</textarea></label>
     <label class="chk"><input type="checkbox" name="make_default"> Jadikan template default saat cetak</label>

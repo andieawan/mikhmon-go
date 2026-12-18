@@ -5,7 +5,7 @@
     <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$r.ID}}">
     <div class="cols">
       <fieldset><legend>Koneksi MikroTik</legend>
-        <label>Nama Session <input name="session" value="{{$r.Session}}" required pattern="[A-Za-z0-9._-]{1,40}" placeholder="mis. hotspot-sekolah"></label>
+        <label>Nama Session <input name="session" value="{{$r.Session}}" required pattern="[A-Za-z0-9._\-]{1,40}" placeholder="mis. hotspot-sekolah"></label>
         <label>Jenis Koneksi
           <select name="conn_type" id="ctype">
             <option value="api" {{if eq $r.ConnType "api"}}selected{{end}}>API (8728)</option>

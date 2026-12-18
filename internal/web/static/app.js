@@ -91,7 +91,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   const tp=$('#trafficpage');if(tp){const sel=$('#ifsel');const reset=trafficChart(tp.dataset.traffic,()=>sel.value);sel.onchange=reset}
   // form router
   const rf=$('#rform');
-  if(rf){const ct=$('#ctype'),port=$('#port');ct.onchange=()=>{port.value={'api':8728,'api-ssl':8729,'rest':443}[ct.value]};
+  if(rf){const ct=$('#ctype'),port=$('#port');ct.onchange=()=>{port.value={'api':8728,'api-ssl':8729,'rest':443}[ct.value];syncPort()};
+    // format Mikhmon host:port -> isi kolom port otomatis supaya tidak membingungkan
+    const host=$('input[name=host]',rf),syncPort=()=>{const m=host.value.trim().match(/^[^:\[\]]+:(\d{1,5})$/);if(m){port.value=m[1];port.readOnly=true;port.title='Diambil dari kolom IP / Host'}else{port.readOnly=false;port.title=''}};
+    host.addEventListener('input',syncPort);syncPort();
     $('#btntest').onclick=async e=>{const b=e.currentTarget,out=$('#testres');b.classList.add('loading');b.disabled=true;out.textContent='Menghubungkan…';
       try{const r=await fetch('/routers/test',{method:'POST',body:new FormData(rf)});out.textContent=await r.text()}catch(err){out.textContent='Gagal: '+err}
       b.classList.remove('loading');b.disabled=false}}
