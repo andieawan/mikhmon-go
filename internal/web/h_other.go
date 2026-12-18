@@ -190,11 +190,11 @@ func (s *Server) sales(c ros.Client, month string, day string) ([]ros.Sale, erro
 	return out, nil
 }
 
-func reportMonth(r *http.Request, c ros.Client) string {
+func (s *Server) reportMonth(r *http.Request, rt *store.Router, c ros.Client) string {
 	if m := r.URL.Query().Get("month"); len(m) == 7 {
 		return strings.ToLower(m)
 	}
-	return ros.MonthOwner(routerNow(c))
+	return ros.MonthOwner(s.rnow(rt, c))
 }
 
 type chartData struct {
@@ -203,7 +203,7 @@ type chartData struct {
 }
 
 func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
-	month := reportMonth(r, c)
+	month := s.reportMonth(r, rt, c)
 	day := r.URL.Query().Get("day")
 	// semua catatan penjualan sekali ambil: untuk tabel bulan ini + grafik 12 bulan
 	all, err := c.Print("/system/script", map[string]string{"comment": "mikhmon"}, ".id", "name", "owner", "source")
@@ -235,7 +235,7 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 
 	var total float64
 	byProfile := map[string]float64{}
-	now := routerNow(c)
+	now := s.rnow(rt, c)
 	// grafik harian bulan terpilih
 	mt, ok := ros.ParseRosDate(month[:3] + "/01/" + month[3:])
 	if !ok {
@@ -279,7 +279,7 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 }
 
 func (s *Server) reportCSV(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
-	month := reportMonth(r, c)
+	month := s.reportMonth(r, rt, c)
 	list, err := s.sales(c, month, r.URL.Query().Get("day"))
 	if err != nil {
 		http.Error(w, err.Error(), 502)
@@ -342,7 +342,7 @@ func (s *Server) traffic(w http.ResponseWriter, r *http.Request, rt *store.Route
 		return
 	}
 	s.render(w, r, "traffic", &Page{Title: "Traffic Monitor", Router: rt, Active: "traffic",
-		Data: map[string]any{"Ifs": ifs, "Cur": resolveIface(c, rt.Iface)}})
+		Data: map[string]any{"Ifs": ifs, "Cur": s.ifaceName(rt, c)}})
 }
 
 func (s *Server) scheduler(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {

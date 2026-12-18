@@ -206,3 +206,5 @@ details.adv{margin:4px 0 8px}details.adv summary{margin-bottom:8px}
 .side{scrollbar-gutter:stable}.side:not(:hover){scrollbar-color:transparent transparent}
 .side:not(:hover)::-webkit-scrollbar-thumb{background:transparent}
 .idlepill[hidden]{display:none}
+.pager{display:flex;gap:10px;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}.pager .off{opacity:.4;pointer-events:none}
+.pager select{width:auto;display:inline-block;margin:0 0 0 6px;padding:5px 8px}

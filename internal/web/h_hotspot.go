@@ -11,6 +11,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"mikhmon-go/internal/ros"
@@ -44,9 +45,43 @@ type stats struct {
 	Currency, Iface                                                  string
 }
 
-func collectStats(rt *store.Router, c ros.Client) (*stats, error) {
-	st := &stats{Currency: rt.Currency, Iface: resolveIface(c, rt.Iface)}
-	res, err := c.Print("/system/resource", nil)
+type salesSum struct {
+	IncomeToday, IncomeMonth float64
+	SoldToday, SoldMonth     int
+}
+
+// parallel menjalankan beberapa tugas baca; memakai koneksi tambahan dari pool bila langsung tersedia.
+func (s *Server) parallel(rt *store.Router, c ros.Client, tasks ...func(ros.Client)) {
+	conns := []ros.Client{c}
+	for i := 0; i < len(tasks)-1 && i < maxConnsPerRouter-1; i++ {
+		x, rel, ok := s.pool.tryAcquire(rt)
+		if !ok {
+			break
+		}
+		defer rel()
+		conns = append(conns, x)
+	}
+	ch := make(chan func(ros.Client))
+	var wg sync.WaitGroup
+	for _, cc := range conns {
+		wg.Add(1)
+		go func(cc ros.Client) {
+			defer wg.Done()
+			for t := range ch {
+				t(cc)
+			}
+		}(cc)
+	}
+	for _, t := range tasks {
+		ch <- t
+	}
+	close(ch)
+	wg.Wait()
+}
+
+func (s *Server) collectStats(rt *store.Router, c ros.Client) (*stats, error) {
+	st := &stats{Currency: rt.Currency}
+	res, err := c.Print("/system/resource", nil, "board-name", "version", "uptime", "cpu-load", "free-memory", "free-hdd-space")
 	if err != nil {
 		return nil, err
 	}
@@ -55,55 +90,86 @@ func collectStats(rt *store.Router, c ros.Client) (*stats, error) {
 		st.Board, st.Version, st.Uptime = x["board-name"], x["version"], x["uptime"]
 		st.CPU, st.FreeMem, st.FreeHDD = x["cpu-load"], fmtBytes(x["free-memory"]), fmtBytes(x["free-hdd-space"])
 	}
-	if rb, err := c.Print("/system/routerboard", nil, "model"); err == nil && len(rb) > 0 {
-		st.Model = rb[0]["model"]
-	}
-	if ck, err := c.Print("/system/clock", nil); err == nil && len(ck) > 0 {
-		st.Date, st.Time = ck[0]["date"], ck[0]["time"]
-	}
-	if l, err := c.Print("/ip/hotspot/active", nil, ".id"); err == nil {
-		st.HSActive = len(l)
-	}
-	if l, err := c.Print("/ip/hotspot/user", nil, ".id"); err == nil {
-		st.HSUsers = len(l)
-	}
-	if l, err := c.Print("/ppp/active", nil, ".id"); err == nil {
-		st.PPPActive = len(l)
-	}
-	if l, err := c.Print("/ppp/secret", nil, ".id"); err == nil {
-		st.PPPSecrets = len(l)
-	}
-	now := routerNow(c)
-	if sc, err := c.Print("/system/script", map[string]string{"owner": ros.MonthOwner(now)}, ".id", "name", "comment", "source"); err == nil {
-		today := ros.ClassicDate(now)
-		for _, it := range sc {
-			if it["comment"] != "mikhmon" {
-				continue
+	var now time.Time
+	tasks := []func(ros.Client){
+		func(c ros.Client) {
+			if ck, err := c.Print("/system/clock", nil, "date", "time"); err == nil && len(ck) > 0 {
+				st.Date, st.Time = ck[0]["date"], ck[0]["time"]
+				if t, ok := ros.ParseRosDate(st.Date + " " + st.Time); ok {
+					s.cache.set(rkey(rt, "clockoff"), time.Until(t), 10*time.Minute)
+				}
 			}
-			sale, ok := ros.ParseSale(it[".id"], it["name"])
-			if !ok {
-				continue
-			}
-			st.IncomeMonth += sale.Price
-			st.SoldMonth++
-			if it["source"] == today || sale.When.Format("2006-01-02") == now.Format("2006-01-02") {
-				st.IncomeToday += sale.Price
-				st.SoldToday++
-			}
-		}
+		},
+		func(c ros.Client) { st.HSActive = count(c, "/ip/hotspot/active") },
+		func(c ros.Client) { st.HSUsers = count(c, "/ip/hotspot/user") },
+		func(c ros.Client) { st.PPPActive = count(c, "/ppp/active") },
+		func(c ros.Client) { st.PPPSecrets = count(c, "/ppp/secret") },
 	}
-	if lg, err := c.Print("/log", nil, "time", "topics", "message"); err == nil {
-		for i := len(lg) - 1; i >= 0 && len(st.Logs) < 10; i-- {
-			if strings.Contains(lg[i]["topics"], "hotspot") {
-				st.Logs = append(st.Logs, lg[i])
+	if v, ok := s.cache.get(rkey(rt, "model")); ok {
+		st.Model = v.(string)
+	} else {
+		tasks = append(tasks, func(c ros.Client) {
+			if rb, err := c.Print("/system/routerboard", nil, "model"); err == nil && len(rb) > 0 {
+				st.Model = rb[0]["model"]
 			}
-		}
+			s.cache.set(rkey(rt, "model"), st.Model, time.Hour)
+		})
 	}
+	if v, ok := s.cache.get(rkey(rt, "iface:"+rt.Iface)); ok {
+		st.Iface = v.(string)
+	} else {
+		tasks = append(tasks, func(c ros.Client) { st.Iface = s.ifaceName(rt, c) })
+	}
+	// pendapatan & log: data besar, di-cache singkat
+	if v, ok := s.cache.get(rkey(rt, "sales")); ok {
+		ss := v.(salesSum)
+		st.IncomeToday, st.IncomeMonth, st.SoldToday, st.SoldMonth = ss.IncomeToday, ss.IncomeMonth, ss.SoldToday, ss.SoldMonth
+	} else {
+		tasks = append(tasks, func(c ros.Client) {
+			now = s.rnow(rt, c)
+			var ss salesSum
+			if sc, err := c.Print("/system/script", map[string]string{"owner": ros.MonthOwner(now)}, "name", "comment", "source"); err == nil {
+				today := ros.ClassicDate(now)
+				for _, it := range sc {
+					if it["comment"] != "mikhmon" {
+						continue
+					}
+					sale, ok := ros.ParseSale("", it["name"])
+					if !ok {
+						continue
+					}
+					ss.IncomeMonth += sale.Price
+					ss.SoldMonth++
+					if it["source"] == today || sale.When.Format("2006-01-02") == now.Format("2006-01-02") {
+						ss.IncomeToday += sale.Price
+						ss.SoldToday++
+					}
+				}
+				s.cache.set(rkey(rt, "sales"), ss, time.Minute)
+			}
+			st.IncomeToday, st.IncomeMonth, st.SoldToday, st.SoldMonth = ss.IncomeToday, ss.IncomeMonth, ss.SoldToday, ss.SoldMonth
+		})
+	}
+	if v, ok := s.cache.get(rkey(rt, "logs")); ok {
+		st.Logs = v.([]ros.Item)
+	} else {
+		tasks = append(tasks, func(c ros.Client) {
+			if lg, err := c.Print("/log", nil, "time", "topics", "message"); err == nil {
+				for i := len(lg) - 1; i >= 0 && len(st.Logs) < 10; i-- {
+					if strings.Contains(lg[i]["topics"], "hotspot") {
+						st.Logs = append(st.Logs, lg[i])
+					}
+				}
+				s.cache.set(rkey(rt, "logs"), st.Logs, 30*time.Second)
+			}
+		})
+	}
+	s.parallel(rt, c, tasks...)
 	return st, nil
 }
 
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
-	st, err := collectStats(rt, c)
+	st, err := s.collectStats(rt, c)
 	if err != nil {
 		s.errorPage(w, r, rt, err)
 		return
@@ -117,7 +183,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 }
 
 func (s *Server) apiStats(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
-	st, err := collectStats(rt, c)
+	st, err := s.collectStats(rt, c)
 	if err != nil {
 		w.WriteHeader(502)
 		writeJSON(w, map[string]string{"error": err.Error()})
@@ -143,7 +209,7 @@ func resolveIface(c ros.Client, iface string) string {
 func (s *Server) apiTraffic(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	iface := r.URL.Query().Get("iface")
 	if iface == "" {
-		iface = resolveIface(c, rt.Iface)
+		iface = s.ifaceName(rt, c)
 	}
 	res, err := c.Exec("/interface/monitor-traffic", map[string]string{"interface": iface, "once": ""})
 	if err != nil || len(res) == 0 {
@@ -192,12 +258,13 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, rt *store.Router,
 		filter["profile"] = p
 	}
 	// semua user (per profile) diambil sekali: dipakai untuk daftar batch + jumlahnya, lalu difilter
-	list, err := c.Print("/ip/hotspot/user", filter)
+	list, err := c.Print("/ip/hotspot/user", filter, ".id", "server", "name", "password", "profile", "mac-address",
+		"uptime", "bytes-in", "bytes-out", "limit-uptime", "limit-bytes-total", "comment", "disabled")
 	if err != nil {
 		s.errorPage(w, r, rt, err)
 		return
 	}
-	now := routerNow(c)
+	now := s.rnow(rt, c)
 	comment := q.Get("comment")
 	expiredOnly := q.Get("expired") == "1"
 	search := strings.ToLower(q.Get("q"))
@@ -243,7 +310,40 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, rt *store.Router,
 		}
 		return batches[i].Comment > batches[j].Comment
 	})
+	// halaman: tampilkan sebagian saja agar halaman ringan (Mikhmon: 50 per halaman)
+	per, _ := strconv.Atoi(q.Get("per"))
+	if per != 100 && per != 200 && per != 500 && q.Get("per") != "0" {
+		per = 50
+	}
+	total := len(out)
+	pages, page := 1, 1
+	if per > 0 {
+		pages = (total + per - 1) / per
+		if pages < 1 {
+			pages = 1
+		}
+		page, _ = strconv.Atoi(q.Get("page"))
+		if page < 1 {
+			page = 1
+		}
+		if page > pages {
+			page = pages
+		}
+		lo := (page - 1) * per
+		hi := lo + per
+		if hi > total {
+			hi = total
+		}
+		out = out[lo:hi]
+	}
+	base := url.Values{}
+	for _, k := range []string{"profile", "comment", "q", "expired", "per"} {
+		if v := q.Get(k); v != "" {
+			base.Set(k, v)
+		}
+	}
 	s.render(w, r, "users", &Page{Title: "User Hotspot", Router: rt, Active: "users", Data: map[string]any{
+		"Total": total, "Page": page, "Pages": pages, "Per": per, "PageBase": base.Encode(),
 		"Users": out, "Profiles": s.profileNames(c), "Profile": q.Get("profile"), "Q": q.Get("q"),
 		"Comment": comment, "Batches": batches, "Expired": expiredOnly,
 		"Templates": append(append([]string{}, builtinTpl...), s.st.TemplateNames()...), "DefTpl": s.st.Setting("voucher_tpl", "default"),

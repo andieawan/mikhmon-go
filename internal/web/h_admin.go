@@ -250,6 +250,7 @@ func (s *Server) routerSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.pool.invalidate(rt.ID)
+	s.cache.dropPrefix(strconv.FormatInt(rt.ID, 10) + ":")
 	s.flash(r, "Router "+rt.Session+" tersimpan.")
 	redirect(w, r, fmt.Sprintf("/r/%d/", rt.ID))
 }

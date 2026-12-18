@@ -2,6 +2,8 @@ package web
 
 import (
 	"fmt"
+	"log"
+	"os"
 	"sync"
 	"time"
 
@@ -9,23 +11,35 @@ import (
 	"mikhmon-go/internal/store"
 )
 
-// pool menyimpan satu koneksi RouterOS per router dan memakainya ulang antar-request.
-// Klien API RouterOS tidak aman dipakai bersamaan, jadi tiap router dikunci (mutex)
-// selama satu request; request ke router berbeda tetap berjalan paralel.
+// pool menyimpan beberapa koneksi RouterOS per router dan memakainya ulang.
+// Satu koneksi API tidak boleh dipakai bersamaan, jadi tiap request meminjam satu koneksi;
+// dengan beberapa koneksi, auto-refresh dashboard/traffic tidak menahan klik menu.
+const maxConnsPerRouter = 3
+
+var debugRos = os.Getenv("MG_DEBUG") != ""
+
 type pool struct {
-	mu    sync.Mutex
-	conns map[int64]*pooledConn
+	mu      sync.Mutex
+	routers map[int64]*routerPool
 }
 
-type pooledConn struct {
-	mu       sync.Mutex
-	rt       store.Router
+type routerPool struct {
+	mu   sync.Mutex
+	cond *sync.Cond
+	rt   store.Router
+	gen  int
+	idle []*pconn
+	open int
+}
+
+type pconn struct {
 	c        ros.Client
+	gen      int
 	lastUsed time.Time
 }
 
 func newPool() *pool {
-	p := &pool{conns: map[int64]*pooledConn{}}
+	p := &pool{routers: map[int64]*routerPool{}}
 	go func() {
 		for range time.Tick(time.Minute) {
 			p.closeIdle(5 * time.Minute)
@@ -34,84 +48,151 @@ func newPool() *pool {
 	return p
 }
 
-func (p *pool) entry(rt *store.Router) *pooledConn {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	pc := p.conns[rt.ID]
-	if pc == nil {
-		pc = &pooledConn{}
-		p.conns[rt.ID] = pc
-	}
-	return pc
+func sameConn(a, b *store.Router) bool {
+	return a.Host == b.Host && a.Port == b.Port && a.Username == b.Username && a.Password == b.Password &&
+		a.ConnType == b.ConnType && a.InsecureTLS == b.InsecureTLS
 }
 
-// acquire mengunci koneksi router; panggil release() setelah selesai.
-func (p *pool) acquire(rt *store.Router) (ros.Client, func(), error) {
-	pc := p.entry(rt)
-	pc.mu.Lock()
-	// setting router berubah -> koneksi lama dibuang
-	if pc.c != nil && (pc.rt.Host != rt.Host || pc.rt.Port != rt.Port || pc.rt.Username != rt.Username ||
-		pc.rt.Password != rt.Password || pc.rt.ConnType != rt.ConnType || pc.rt.InsecureTLS != rt.InsecureTLS) {
-		pc.c.Close()
-		pc.c = nil
+func (p *pool) get(rt *store.Router) *routerPool {
+	p.mu.Lock()
+	rp := p.routers[rt.ID]
+	if rp == nil {
+		rp = &routerPool{rt: *rt}
+		rp.cond = sync.NewCond(&rp.mu)
+		p.routers[rt.ID] = rp
 	}
-	pc.rt = *rt
-	if pc.c == nil {
-		c, err := dial(rt)
+	p.mu.Unlock()
+	rp.mu.Lock()
+	if !sameConn(&rp.rt, rt) { // setting router berubah -> buang koneksi lama
+		rp.dropIdleLocked()
+		rp.gen++
+	}
+	rp.rt = *rt
+	rp.mu.Unlock()
+	return rp
+}
+
+func (rp *routerPool) dropIdleLocked() {
+	for _, pc := range rp.idle {
+		pc.c.Close()
+	}
+	rp.open -= len(rp.idle)
+	rp.idle = nil
+	rp.cond.Broadcast()
+}
+
+// acquire meminjam koneksi (menunggu jika semua sedang dipakai). Panggil release() setelah selesai.
+func (p *pool) acquire(rt *store.Router) (ros.Client, func(), error) {
+	return p.get(rt).borrow(true)
+}
+
+// tryAcquire meminjam koneksi tambahan hanya jika langsung tersedia (tanpa menunggu).
+func (p *pool) tryAcquire(rt *store.Router) (ros.Client, func(), bool) {
+	c, rel, err := p.get(rt).borrow(false)
+	return c, rel, err == nil && c != nil
+}
+
+func (rp *routerPool) borrow(wait bool) (ros.Client, func(), error) {
+	rp.mu.Lock()
+	for len(rp.idle) == 0 && rp.open >= maxConnsPerRouter {
+		if !wait {
+			rp.mu.Unlock()
+			return nil, nil, nil
+		}
+		rp.cond.Wait()
+	}
+	var pc *pconn
+	if n := len(rp.idle); n > 0 {
+		pc = rp.idle[n-1]
+		rp.idle = rp.idle[:n-1]
+		rp.mu.Unlock()
+	} else {
+		rp.open++
+		rt, gen := rp.rt, rp.gen
+		rp.mu.Unlock()
+		c, err := dial(&rt)
 		if err != nil {
-			pc.mu.Unlock()
+			rp.mu.Lock()
+			rp.open--
+			rp.cond.Signal()
+			rp.mu.Unlock()
 			return nil, nil, err
 		}
-		pc.c = c
+		pc = &pconn{c: c, gen: gen}
 	}
-	pc.lastUsed = time.Now()
-	return &retryClient{pc: pc}, func() { pc.lastUsed = time.Now(); pc.mu.Unlock() }, nil
+	rc := &retryClient{rp: rp, pc: pc}
+	released := false
+	return rc, func() {
+		rp.mu.Lock()
+		defer rp.mu.Unlock()
+		if released {
+			return
+		}
+		released = true
+		if pc.c == nil || pc.gen != rp.gen {
+			if pc.c != nil {
+				pc.c.Close()
+			}
+			rp.open--
+		} else {
+			pc.lastUsed = time.Now()
+			rp.idle = append(rp.idle, pc)
+		}
+		rp.cond.Signal()
+	}, nil
 }
 
 func (p *pool) invalidate(id int64) {
 	p.mu.Lock()
-	pc := p.conns[id]
-	delete(p.conns, id)
+	rp := p.routers[id]
 	p.mu.Unlock()
-	if pc != nil {
-		pc.mu.Lock()
-		if pc.c != nil {
-			pc.c.Close()
-			pc.c = nil
-		}
-		pc.mu.Unlock()
+	if rp != nil {
+		rp.mu.Lock()
+		rp.gen++
+		rp.dropIdleLocked()
+		rp.mu.Unlock()
 	}
 }
 
 func (p *pool) closeIdle(idle time.Duration) {
 	p.mu.Lock()
-	list := make([]*pooledConn, 0, len(p.conns))
-	for _, pc := range p.conns {
-		list = append(list, pc)
+	list := make([]*routerPool, 0, len(p.routers))
+	for _, rp := range p.routers {
+		list = append(list, rp)
 	}
 	p.mu.Unlock()
-	for _, pc := range list {
-		if pc.mu.TryLock() {
-			if pc.c != nil && time.Since(pc.lastUsed) > idle {
+	for _, rp := range list {
+		rp.mu.Lock()
+		keep := rp.idle[:0]
+		for _, pc := range rp.idle {
+			if time.Since(pc.lastUsed) > idle {
 				pc.c.Close()
-				pc.c = nil
+				rp.open--
+			} else {
+				keep = append(keep, pc)
 			}
-			pc.mu.Unlock()
 		}
+		rp.idle = keep
+		rp.mu.Unlock()
 	}
 }
 
-// retryClient: jika koneksi ternyata putus (router reboot, timeout), sambung ulang lalu ulangi SEKALI.
-// Hanya perintah baca diulang otomatis; perintah tulis diulang hanya jika galat terjadi saat
-// koneksi belum terpakai (aman, karena perintah belum terkirim) — lihat do().
-type retryClient struct{ pc *pooledConn }
+// retryClient: jika koneksi ternyata putus (router reboot, timeout), sambung ulang lalu ulangi
+// perintah baca SEKALI. Perintah tulis tidak diulang otomatis.
+type retryClient struct {
+	rp *routerPool
+	pc *pconn
+}
 
 func (r *retryClient) reconnect() error {
 	if r.pc.c != nil {
 		r.pc.c.Close()
 	}
 	r.pc.c = nil
-	c, err := dial(&r.pc.rt)
+	r.rp.mu.Lock()
+	rt := r.rp.rt
+	r.rp.mu.Unlock()
+	c, err := dial(&rt)
 	if err != nil {
 		return fmt.Errorf("sambung ulang gagal: %w", err)
 	}
@@ -119,7 +200,8 @@ func (r *retryClient) reconnect() error {
 	return nil
 }
 
-func (r *retryClient) do(retry bool, f func(c ros.Client) error) error {
+func (r *retryClient) do(name, path string, retry bool, f func(c ros.Client) error) error {
+	t0 := time.Now()
 	if r.pc.c == nil {
 		if err := r.reconnect(); err != nil {
 			return err
@@ -134,29 +216,32 @@ func (r *retryClient) do(retry bool, f func(c ros.Client) error) error {
 			err = f(r.pc.c)
 		}
 	}
+	if debugRos {
+		log.Printf("[ros %s] %s %s %v err=%v", r.rp.rt.Session, name, path, time.Since(t0).Round(time.Millisecond), err)
+	}
 	return err
 }
 
 func (r *retryClient) Print(path string, filter map[string]string, props ...string) (out []ros.Item, err error) {
-	err = r.do(true, func(c ros.Client) (e error) { out, e = c.Print(path, filter, props...); return })
+	err = r.do("print", path, true, func(c ros.Client) (e error) { out, e = c.Print(path, filter, props...); return })
 	return
 }
 
 func (r *retryClient) Add(path string, a map[string]string) (id string, err error) {
-	err = r.do(false, func(c ros.Client) (e error) { id, e = c.Add(path, a); return })
+	err = r.do("add", path, false, func(c ros.Client) (e error) { id, e = c.Add(path, a); return })
 	return
 }
 
 func (r *retryClient) Set(path, id string, a map[string]string) error {
-	return r.do(true, func(c ros.Client) error { return c.Set(path, id, a) }) // set idempoten
+	return r.do("set", path, true, func(c ros.Client) error { return c.Set(path, id, a) }) // set idempoten
 }
 
 func (r *retryClient) Remove(path string, ids ...string) error {
-	return r.do(false, func(c ros.Client) error { return c.Remove(path, ids...) })
+	return r.do("remove", path, false, func(c ros.Client) error { return c.Remove(path, ids...) })
 }
 
 func (r *retryClient) Exec(path string, a map[string]string) (out []ros.Item, err error) {
-	err = r.do(false, func(c ros.Client) (e error) { out, e = c.Exec(path, a); return })
+	err = r.do("exec", path, false, func(c ros.Client) (e error) { out, e = c.Exec(path, a); return })
 	return
 }
 

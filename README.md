@@ -83,6 +83,17 @@ Buat user khusus untuk aplikasi (batasi ke IP server):
 - `sensitive` agar password user hotspot bisa dibaca (untuk cetak voucher).
 - `policy` dibutuhkan untuk membuat script on-login, scheduler, dan script laporan.
 
+## Diagnosis lambat
+
+Request yang lebih dari 1,5 detik otomatis tercatat di log. Untuk melihat waktu setiap perintah ke router,
+nyalakan mode debug: tambahkan `MG_DEBUG=1` di `/etc/default/mikhmon-go` (atau Environment CT OCI), restart, lalu:
+
+```bash
+journalctl -u mikhmon-go -f      # contoh: [ros rizky] print /ip/hotspot/user 820ms
+```
+
+Waktu besar di semua perintah = jalur ke router yang lambat (mis. tunnel); gunakan IP lokal router bila memungkinkan.
+
 ## Lupa password admin
 
 ```bash

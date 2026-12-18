@@ -25,7 +25,7 @@
   <input type="hidden" name="comment" value="{{$d.Comment}}">
   <input type="hidden" name="profile" value="{{$d.Profile}}">
   <div class="row">
-    <b>{{len $d.Users}} user</b> <span class="selcount"></span>
+    <b>{{$d.Total}} user</b> <span class="selcount"></span>
     <select name="act">
       <option value="">— aksi untuk yang dicentang —</option>
       <option value="enable">Enable</option><option value="disable">Disable</option>
@@ -51,5 +51,17 @@
     </tr>
     {{else}}<tr><td colspan="11" class="empty">Tidak ada user.</td></tr>{{end}}
     </tbody></table></div>
+  <div class="pager">
+    {{if gt $d.Pages 1}}
+    <a class="btn sm {{if le $d.Page 1}}off{{end}}" href="?{{$d.PageBase}}&page={{add $d.Page -1}}">‹ Sebelumnya</a>
+    <span class="muted">Halaman {{$d.Page}} / {{$d.Pages}}</span>
+    <a class="btn sm {{if ge $d.Page $d.Pages}}off{{end}}" href="?{{$d.PageBase}}&page={{add $d.Page 1}}">Berikutnya ›</a>
+    {{end}}
+    <label class="inline-chk muted small">Per halaman
+      <select onchange="const u=new URL(location);u.searchParams.set('per',this.value);u.searchParams.delete('page');location=u">
+        <option value="50" {{if eq $d.Per 50}}selected{{end}}>50</option><option value="100" {{if eq $d.Per 100}}selected{{end}}>100</option>
+        <option value="200" {{if eq $d.Per 200}}selected{{end}}>200</option><option value="500" {{if eq $d.Per 500}}selected{{end}}>500</option>
+        <option value="0" {{if eq $d.Per 0}}selected{{end}}>Semua</option></select></label>
+  </div>
 </form>
 {{end}}

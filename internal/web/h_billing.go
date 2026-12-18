@@ -104,7 +104,7 @@ func (s *Server) restore(c ros.Client, cu *store.Customer) error {
 // checkBilling: isolir pelanggan yang lewat toleransi, buka yang sudah lunas. Mengembalikan ringkasan.
 func (s *Server) checkBilling(rt *store.Router, c ros.Client) (isolated, restored int, errs []string) {
 	cfg := s.st.BillingConfig(rt.ID)
-	now := routerNow(c)
+	now := s.rnow(rt, c)
 	paid := s.st.PaidPeriods(rt.ID)
 	for _, cu := range s.st.Customers(rt.ID) {
 		if !cu.Active {
@@ -194,7 +194,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	cfg := s.st.BillingConfig(rt.ID)
 	custs := s.st.Customers(rt.ID)
 	paid := s.st.PaidPeriods(rt.ID)
-	now := routerNow(c)
+	now := s.rnow(rt, c)
 	period := now.Format("2006-01")
 	monthName := monthID[now.Month()-1] + " " + strconv.Itoa(now.Year())
 	var rows []billRow
@@ -338,7 +338,7 @@ func (s *Server) billingPay(w http.ResponseWriter, r *http.Request, rt *store.Ro
 		return
 	}
 	msg := fmt.Sprintf("Pembayaran %s periode %s sebesar %s tercatat.", name, period, fmtMoney(rt.Currency, amount))
-	if cu.Isolated && period == routerNow(c).Format("2006-01") {
+	if cu.Isolated && period == s.rnow(rt, c).Format("2006-01") {
 		if err := s.restore(c, cu); err != nil {
 			msg += " Gagal membuka isolir: " + err.Error()
 		} else {

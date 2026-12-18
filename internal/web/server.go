@@ -29,7 +29,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.4.1"
+const Version = "0.4.2"
 
 type Server struct {
 	st       *store.Store
@@ -39,6 +39,7 @@ type Server struct {
 	secret   []byte
 	fails    map[string]*failInfo // pembatas percobaan login per IP
 	pool     *pool
+	cache    memCache
 }
 
 type session struct {
@@ -445,5 +446,5 @@ func (s *Server) Handler() http.Handler {
 	r("POST /system/scheduler/action", s.schedulerAction)
 	r("POST /system/{op}", s.systemPower)
 
-	return s.secure(mux)
+	return logSlow(compress(s.secure(mux)))
 }

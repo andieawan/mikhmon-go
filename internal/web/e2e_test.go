@@ -99,6 +99,14 @@ func (f *fakeRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(404)
 		fmt.Fprint(w, `{"message":"no such item"}`)
 	case http.MethodPost:
+		if strings.HasSuffix(path, "/print") {
+			var m map[string]any
+			json.NewDecoder(r.Body).Decode(&m)
+			if _, ok := m["count-only"]; ok {
+				fmt.Fprintf(w, `{"ret":"%d"}`, len(f.tables[strings.TrimSuffix(path, "/print")]))
+				return
+			}
+		}
 		if path == "/interface/monitor-traffic" {
 			fmt.Fprint(w, `[{"rx-bits-per-second":"1000","tx-bits-per-second":"2000"}]`)
 			return
