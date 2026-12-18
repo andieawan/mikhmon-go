@@ -6,8 +6,8 @@
       {{range $d.Profiles}}<option {{if eq . $d.Profile}}selected{{end}}>{{.}}</option>{{end}}
     </select>
     <select name="comment" onchange="this.form.submit()">
-      <option value="">Semua batch/comment</option>
-      {{range $d.Batches}}<option {{if eq . $d.Comment}}selected{{end}}>{{.}}</option>{{end}}
+      <option value="">Semua comment ({{len $d.Batches}} batch)</option>
+      {{range $d.Batches}}<option value="{{.Comment}}" {{if eq .Comment $d.Comment}}selected{{end}}>{{.Comment}} {{.Profile}} [{{.Count}}]</option>{{end}}
     </select>
     <input name="q" value="{{$d.Q}}" placeholder="cari user / comment / MAC">
     <label class="chk inline-chk"><input type="checkbox" name="expired" value="1" {{if $d.Expired}}checked{{end}} onchange="this.form.submit()"> Hanya expired</label>

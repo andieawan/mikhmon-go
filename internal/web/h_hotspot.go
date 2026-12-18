@@ -167,27 +167,55 @@ func (s *Server) profileNames(c ros.Client) []string {
 	return out
 }
 
+// batchInfo: satu batch voucher (comment vc-/up-) beserta profile dan jumlah user-nya.
+type batchInfo struct {
+	Comment, Profile string
+	Count            int
+	when             time.Time
+}
+
+// batchDate membaca tanggal mm.dd.yy dari comment "vc-174-12.06.24-ket".
+func batchDate(cm string) time.Time {
+	p := strings.SplitN(cm, "-", 4)
+	if len(p) >= 3 {
+		if t, err := time.Parse("01.02.06", p[2]); err == nil {
+			return t
+		}
+	}
+	return time.Time{}
+}
+
 func (s *Server) users(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	q := r.URL.Query()
 	filter := map[string]string{}
 	if p := q.Get("profile"); p != "" && p != "all" {
 		filter["profile"] = p
 	}
-	if cm := q.Get("comment"); cm != "" {
-		filter["comment"] = cm
-	}
+	// semua user (per profile) diambil sekali: dipakai untuk daftar batch + jumlahnya, lalu difilter
 	list, err := c.Print("/ip/hotspot/user", filter)
 	if err != nil {
 		s.errorPage(w, r, rt, err)
 		return
 	}
 	now := routerNow(c)
+	comment := q.Get("comment")
 	expiredOnly := q.Get("expired") == "1"
 	search := strings.ToLower(q.Get("q"))
-	comments := map[string]int{}
+	batchMap := map[string]*batchInfo{}
 	out := list[:0]
 	for _, u := range list {
 		if u["name"] == "default-trial" {
+			continue
+		}
+		if cm := u["comment"]; strings.HasPrefix(cm, "vc-") || strings.HasPrefix(cm, "up-") {
+			b := batchMap[cm]
+			if b == nil {
+				b = &batchInfo{Comment: cm, Profile: u["profile"], when: batchDate(cm)}
+				batchMap[cm] = b
+			}
+			b.Count++
+		}
+		if comment != "" && u["comment"] != comment {
 			continue
 		}
 		if search != "" && !strings.Contains(strings.ToLower(u["name"]+" "+u["comment"]+" "+u["mac-address"]), search) {
@@ -203,18 +231,21 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, rt *store.Router,
 			continue
 		}
 		out = append(out, u)
-		if cm := u["comment"]; cm != "" && (strings.HasPrefix(cm, "vc-") || strings.HasPrefix(cm, "up-")) {
-			comments[cm]++
+	}
+	batches := make([]*batchInfo, 0, len(batchMap))
+	for _, b := range batchMap {
+		batches = append(batches, b)
+	}
+	// batch terbaru di atas
+	sort.Slice(batches, func(i, j int) bool {
+		if !batches[i].when.Equal(batches[j].when) {
+			return batches[i].when.After(batches[j].when)
 		}
-	}
-	var batches []string
-	for k := range comments {
-		batches = append(batches, k)
-	}
-	sort.Sort(sort.Reverse(sort.StringSlice(batches)))
+		return batches[i].Comment > batches[j].Comment
+	})
 	s.render(w, r, "users", &Page{Title: "User Hotspot", Router: rt, Active: "users", Data: map[string]any{
 		"Users": out, "Profiles": s.profileNames(c), "Profile": q.Get("profile"), "Q": q.Get("q"),
-		"Comment": q.Get("comment"), "Batches": batches, "Expired": expiredOnly,
+		"Comment": comment, "Batches": batches, "Expired": expiredOnly,
 		"Templates": append(append([]string{}, builtinTpl...), s.st.TemplateNames()...), "DefTpl": s.st.Setting("voucher_tpl", "default"),
 	}})
 }

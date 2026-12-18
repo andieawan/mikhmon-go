@@ -553,3 +553,22 @@ func TestIdleTimeout(t *testing.T) {
 		t.Fatalf("harus keluar karena idle, dapat %s", r.Request.URL)
 	}
 }
+
+func TestBatchCounts(t *testing.T) {
+	fake := newFake()
+	for i := 0; i < 5; i++ {
+		fake.tables["/ip/hotspot/user"] = append(fake.tables["/ip/hotspot/user"], map[string]any{".id": fmt.Sprintf("*A%d", i), "name": fmt.Sprintf("a%d", i), "profile": "Rp1000", "comment": "vc-174-12.06.24-123"})
+	}
+	for i := 0; i < 2; i++ {
+		fake.tables["/ip/hotspot/user"] = append(fake.tables["/ip/hotspot/user"], map[string]any{".id": fmt.Sprintf("*B%d", i), "name": fmt.Sprintf("b%d", i), "profile": "Harian", "comment": "vc-828-01.29.25-hbdfgs"})
+	}
+	cl, base, _, done := setupApp(t, fake)
+	defer done()
+	resp, _ := cl.Get(base + "/r/1/hotspot/users?comment=vc-828-01.29.25-hbdfgs")
+	b, _ := io.ReadAll(resp.Body)
+	h := string(b)
+	if !strings.Contains(h, "vc-174-12.06.24-123 Rp1000 [5]") || !strings.Contains(h, "vc-828-01.29.25-hbdfgs Harian [2]") ||
+		strings.Index(h, "vc-828-01.29.25-hbdfgs Harian") > strings.Index(h, "vc-174-12.06.24-123 Rp1000") || !strings.Contains(h, "<b>2 user</b>") {
+		t.Fatalf("daftar batch salah:\n%s", h)
+	}
+}
