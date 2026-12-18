@@ -66,7 +66,8 @@
 <div class="card">
   <div class="row"><b>Periode {{$d.Month}}</b>
     {{if $d.Cfg.AutoIsolate}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="check"><button class="btn sm">{{icon "refresh"}}Periksa isolir sekarang</button></form>{{end}}
-    <input class="tfilter" placeholder="filter…" oninput="filterTable(this)"></div>
+    <input class="tfilter" placeholder="filter…" oninput="filterTable(this)">
+    {{if $d.ShowAll}}<a class="btn sm" href="{{$r}}/billing">Hanya yang online</a>{{else if $d.Offline}}<a class="btn sm" href="{{$r}}/billing?semua=1">Tampilkan offline ({{$d.Offline}})</a>{{end}}</div>
   <div class="scroll"><table class="tbl">
   <thead><tr><th>Pelanggan</th><th>Profile</th><th>Online</th><th>Biaya</th><th>Jatuh tempo</th><th>Status</th><th>Terakhir bayar</th><th></th></tr></thead>
   <tbody>{{range $d.Rows}}<tr class="{{if .Disabled}}dis{{end}}">
@@ -82,10 +83,10 @@
       {{if or $d.Cfg.AutoIsolate .Cust.Isolated}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}">
       {{if .Cust.Isolated}}<input type="hidden" name="act" value="restore"><button class="btn sm">Buka isolir</button>{{else}}<input type="hidden" name="act" value="isolate"><button class="btn sm danger" onclick="return confirm('Isolir {{.Name}} sekarang?')">Isolir</button>{{end}}</form>{{end}}</td>
     {{else}}
-    <td colspan="4" class="empty">belum diatur</td>
+    <td colspan="4" class="muted">belum diatur</td>
     <td><a class="btn sm" href="{{$r}}/billing?edit={{.Name}}">Atur tagihan</a></td>
     {{end}}
-  </tr>{{else}}<tr><td colspan="8" class="empty">Belum ada PPP secret.</td></tr>{{end}}</tbody></table></div>
+  </tr>{{else}}<tr><td colspan="8" class="empty">{{if $d.Offline}}Tidak ada pelanggan yang online.{{else}}Belum ada PPP secret.{{end}}</td></tr>{{end}}</tbody></table></div>
 </div>
 
 <div class="cols">

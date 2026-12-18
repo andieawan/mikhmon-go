@@ -488,7 +488,7 @@ func TestBillingIsolir(t *testing.T) {
 	if fake.tables["/ppp/secret"][0]["profile"] != "isolir" || fake.tables["/ppp/secret"][1]["profile"] != "10M" || len(fake.tables["/ppp/active"]) != 0 {
 		t.Fatalf("isolir salah: %v / active %v", fake.tables["/ppp/secret"], fake.tables["/ppp/active"])
 	}
-	resp, _ := cl.Get(base + "/r/1/billing")
+	resp, _ := cl.Get(base + "/r/1/billing?semua=1")
 	b, _ := io.ReadAll(resp.Body)
 	h := string(b)
 	if !strings.Contains(h, "Diisolir") || !strings.Contains(h, "Belum bayar") || !strings.Contains(h, "wa.me/62812345") {
@@ -498,6 +498,9 @@ func TestBillingIsolir(t *testing.T) {
 	if !strings.Contains(page, "Isolir dibuka") || fake.tables["/ppp/secret"][0]["profile"] != "10M" {
 		t.Fatalf("buka isolir gagal: %v\n%s", fake.tables["/ppp/secret"][0], page)
 	}
+	resp, _ = cl.Get(base + "/r/1/billing?semua=1")
+	b, _ = io.ReadAll(resp.Body)
+	page = string(b)
 	if !strings.Contains(page, "Rp 150.000") || !strings.Contains(page, "Lunas") {
 		t.Fatal("ringkasan/status lunas salah")
 	}
@@ -637,7 +640,7 @@ func TestBillingWhatsApp(t *testing.T) {
 	jar, _ := cookiejar.New(nil)
 	cl := &http.Client{Jar: jar}
 	cl.PostForm(ts.URL+"/login", url.Values{"username": {"admin"}, "password": {"rahasia123"}})
-	resp, _ := cl.Get(ts.URL + "/r/1/billing")
+	resp, _ := cl.Get(ts.URL + "/r/1/billing?semua=1")
 	b, _ := io.ReadAll(resp.Body)
 	csrf := csrfRe.FindStringSubmatch(string(b))[1]
 	if !strings.Contains(string(b), "WhatsApp terhubung") || !strings.Contains(string(b), "Kirim WA") || strings.Contains(string(b), ">Isolir<") {
@@ -653,5 +656,24 @@ func TestBillingWhatsApp(t *testing.T) {
 	}
 	if logs := st.WALogs(1, 10); len(logs) != 3 {
 		t.Fatalf("log WA harus 3, dapat %d", len(logs))
+	}
+}
+
+func TestBillingOnlineOnly(t *testing.T) {
+	fake := newFake()
+	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "on1", "profile": "3M"}, {".id": "*2", "name": "off1", "profile": "3M"}}
+	fake.tables["/ppp/active"] = []map[string]any{{".id": "*a", "name": "on1"}}
+	cl, base, _, done := setupApp(t, fake)
+	defer done()
+	resp, _ := cl.Get(base + "/r/1/billing")
+	b, _ := io.ReadAll(resp.Body)
+	h := string(b)
+	if !strings.Contains(h, "<b>on1</b>") || strings.Contains(h, "<b>off1</b>") || !strings.Contains(h, "Tampilkan offline (1)") {
+		t.Fatalf("filter online salah:\n%s", h)
+	}
+	resp, _ = cl.Get(base + "/r/1/billing?semua=1")
+	b, _ = io.ReadAll(resp.Body)
+	if !strings.Contains(string(b), "<b>off1</b>") {
+		t.Fatal("semua=1 tidak menampilkan offline")
 	}
 }

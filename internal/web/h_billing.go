@@ -248,7 +248,21 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	}
 	charts, _ := json.Marshal(map[string]any{"billing": chart, "currency": rt.Currency})
 	q := r.URL.Query()
-	data := map[string]any{"Rows": rows, "Cfg": cfg, "Period": period, "Month": monthName, "Expect": expect, "Got": got,
+	// default hanya pelanggan yang sedang online; ?semua=1 menampilkan semuanya
+	showAll := q.Get("semua") == "1"
+	offline := 0
+	if !showAll {
+		vis := rows[:0]
+		for _, row := range rows {
+			if row.Online {
+				vis = append(vis, row)
+			} else {
+				offline++
+			}
+		}
+		rows = vis
+	}
+	data := map[string]any{"Rows": rows, "ShowAll": showAll, "Offline": offline, "Cfg": cfg, "Period": period, "Month": monthName, "Expect": expect, "Got": got,
 		"Counts": counts, "Charts": string(charts), "Profiles": nil}
 	if n := q.Get("edit"); n != "" {
 		cu := custs[n]
