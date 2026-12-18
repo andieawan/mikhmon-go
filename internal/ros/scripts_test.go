@@ -67,3 +67,16 @@ func TestParseSale(t *testing.T) {
 		t.Fatalf("%+v", s)
 	}
 }
+
+// Header on-login dari Mikhmon berbayar (sudah support ROS v7) milik user.
+func TestParsePaidMikhmonV7(t *testing.T) {
+	paid := `:put (",remc,1000,8h,1000,,Disable,"); {:local comment [ /ip hotspot user get [/ip hotspot user find where name="$user"] comment]; :local date [ /system clock get date ];:if ([:pick $date 4 5] = "-") do={:local arraybln {"01"="jan"}}}`
+	m := ParseOnLogin(paid)
+	if m.ExpMode != "remc" || m.Price != "1000" || m.Validity != "8h" || m.SellPrice != "1000" || m.Lock != "Disable" {
+		t.Fatalf("%+v", m)
+	}
+	// script buatan Mikhmon-Go untuk profile yang sama harus punya header identik
+	if !strings.HasPrefix(OnLogin("Rp1000", m), `:put (",remc,1000,8h,1000,,Disable,");`) {
+		t.Fatal("header berbeda dari versi berbayar")
+	}
+}
