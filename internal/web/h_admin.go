@@ -220,6 +220,7 @@ func (s *Server) routerSave(w http.ResponseWriter, r *http.Request) {
 		fail("Gagal menyimpan: " + err.Error())
 		return
 	}
+	s.pool.invalidate(rt.ID)
 	s.flash(r, "Router "+rt.Session+" tersimpan.")
 	redirect(w, r, fmt.Sprintf("/r/%d/", rt.ID))
 }
@@ -250,6 +251,7 @@ func (s *Server) routerTest(w http.ResponseWriter, r *http.Request) {
 func (s *Server) routerDelete(w http.ResponseWriter, r *http.Request) {
 	id, _ := strconv.ParseInt(r.PathValue("id"), 10, 64)
 	s.st.DeleteRouter(id)
+	s.pool.invalidate(id)
 	s.flash(r, "Router dihapus dari aplikasi (data di router tidak diubah).")
 	redirect(w, r, "/")
 }

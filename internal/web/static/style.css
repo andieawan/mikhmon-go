@@ -48,3 +48,8 @@ textarea{display:block;width:100%;margin-top:4px;padding:8px 10px;border-radius:
 code{background:#20252d;padding:1px 4px;border-radius:3px;font-size:12px}
 .vqr{width:72px;height:72px;image-rendering:pixelated;display:block;margin:4px auto 0}.vgrid.small .vqr{width:54px;height:54px}
 label.inline-chk{display:inline-flex;margin:0;color:var(--fg)}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 10px}.tbl tr.exp td{color:#f3a29d}
+.qgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:12px}.block-btn{width:100%;border:0;cursor:pointer;text-align:left;font:inherit}
+.linkbtn{background:none;border:0;color:var(--bad);cursor:pointer;padding:0;font:inherit}.qbtn .row{margin:4px 2px 0;gap:12px}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:12px;font-weight:600}.b-lunas{background:#1f5b43;color:#9ff0c9}
+.b-belum{background:#5b4a1f;color:#ffe29a}.b-telat{background:#6b3a1a;color:#ffc58f}.b-lewat,.b-isolir{background:#6b1f1f;color:#ffb3ae}.b-nonaktif{background:#3a414d;color:#9aa3b2}

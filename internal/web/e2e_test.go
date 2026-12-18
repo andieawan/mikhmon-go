@@ -1,6 +1,8 @@
 package web
 
 import (
+	"archive/zip"
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -306,5 +308,186 @@ func TestCustomTemplatePrint(t *testing.T) {
 		if r, _ := cl.Get(ts.URL + p); r.StatusCode != 200 {
 			t.Fatalf("%s -> %d", p, r.StatusCode)
 		}
+	}
+}
+
+// helper: app + fake router + login, kembalikan klien, base URL, csrf.
+func setupApp(t *testing.T, fake *fakeRouter) (*http.Client, string, string, func()) {
+	t.Helper()
+	rsrv := httptest.NewTLSServer(fake)
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	st.CreateAdmin("admin", "rahasia123")
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "x", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b",
+		HotspotName: "HS", DNSName: "hs.net", Currency: "Rp", InsecureTLS: true, Iface: "ether1"})
+	app, _ := New(st)
+	ts := httptest.NewServer(app.Handler())
+	jar, _ := cookiejar.New(nil)
+	cl := &http.Client{Jar: jar}
+	cl.PostForm(ts.URL+"/login", url.Values{"username": {"admin"}, "password": {"rahasia123"}})
+	resp, _ := cl.Get(ts.URL + "/account")
+	b, _ := io.ReadAll(resp.Body)
+	m := csrfRe.FindStringSubmatch(string(b))
+	if m == nil {
+		t.Fatal("login gagal")
+	}
+	return cl, ts.URL, m[1], func() { ts.Close(); rsrv.Close() }
+}
+
+func TestEditUserAndExpired(t *testing.T) {
+	fake := newFake()
+	fake.tables["/ip/hotspot/user"] = []map[string]any{
+		{".id": "*1", "name": "lama", "password": "x", "profile": "default", "comment": "dec/17/2026 10:00:00"},   // expired (router: 2026-12-18 15:20)
+		{".id": "*2", "name": "isoLama", "password": "x", "profile": "default", "comment": "2026-12-18 15:00:00"}, // expired
+		{".id": "*3", "name": "aktif", "password": "x", "profile": "default", "comment": "dec/19/2026 01:31:29"},  // belum
+		{".id": "*4", "name": "baru", "password": "x", "profile": "default", "comment": "vc-934-12.25.24-jk"},     // belum login
+		{".id": "*5", "name": "lain", "password": "x", "profile": "Rp1000", "comment": "dec/01/2026 10:00:00"},    // expired, profile lain
+	}
+	cl, base, csrf, done := setupApp(t, fake)
+	defer done()
+
+	resp, _ := cl.Get(base + "/r/1/hotspot/users?expired=1")
+	b, _ := io.ReadAll(resp.Body)
+	h := string(b)
+	if !strings.Contains(h, "lama") || strings.Contains(h, ">aktif<") || !strings.Contains(h, "17/12/2026 10:00") {
+		t.Fatalf("filter expired salah:\n%s", h)
+	}
+
+	resp, _ = cl.Get(base + "/r/1/hotspot/users/edit?name=aktif")
+	if resp.StatusCode != 200 {
+		t.Fatal("halaman edit", resp.StatusCode)
+	}
+	cl.PostForm(base+"/r/1/hotspot/users/edit", url.Values{"csrf": {csrf}, "id": {"*3"}, "orig": {"aktif"}, "name": {"aktif2"},
+		"password": {"baru"}, "profile": {"Rp1000"}, "datalimit": {"2"}, "unit": {"GB"}, "comment": {"dec/19/2026 01:31:29"}})
+	u := fake.tables["/ip/hotspot/user"][2]
+	if u["name"] != "aktif2" || u["password"] != "baru" || u["limit-bytes-total"] != "2147483648" || u["limit-uptime"] != "0s" {
+		t.Fatalf("edit gagal: %v", u)
+	}
+
+	cl.PostForm(base+"/r/1/hotspot/users/action", url.Values{"csrf": {csrf}, "act": {"remove-expired"}, "profile": {"default"}})
+	var left []string
+	for _, u := range fake.tables["/ip/hotspot/user"] {
+		left = append(left, fmt.Sprint(u["name"]))
+	}
+	if strings.Join(left, ",") != "aktif2,baru,lain" {
+		t.Fatalf("hapus expired per profile salah: %v", left)
+	}
+}
+
+func TestQuickPrintAndCharts(t *testing.T) {
+	fake := newFake()
+	fake.tables["/system/script"] = append(fake.tables["/system/script"],
+		map[string]any{".id": "*B", "name": "nov/03/2026-|-09:00:00-|-old1-|-5000-|-1.1.1.1-|-AA-|-1d-|-Rp5000-|-vc-1-11.03.26-", "owner": "nov2026", "source": "nov/03/2026", "comment": "mikhmon"},
+		map[string]any{".id": "*C", "name": "dec/05/2026-|-09:00:00-|-old2-|-2000-|-1.1.1.1-|-AA-|-1d-|-Rp2000-|-vc-1-12.05.26-", "owner": "dec2026", "source": "dec/05/2026", "comment": "mikhmon"},
+	)
+	cl, base, csrf, done := setupApp(t, fake)
+	defer done()
+	cl.PostForm(base+"/r/1/quickprint/save", url.Values{"csrf": {csrf}, "name": {"10x1000"}, "qty": {"4"}, "profile": {"default"},
+		"mode": {"vc"}, "length": {"5"}, "charset": {"num"}, "engine": {"api"}, "qr": {"on"}})
+	resp, _ := cl.Get(base + "/r/1/quickprint")
+	b, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(b), "10x1000") {
+		t.Fatal("preset tidak muncul")
+	}
+	resp, err := cl.PostForm(base+"/r/1/quickprint/run", url.Values{"csrf": {csrf}, "id": {"1"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ = io.ReadAll(resp.Body)
+	h := string(b)
+	if strings.Count(h, `class="voucher"`) != 4 || strings.Count(h, "data:image/png;base64,") != 4 || !strings.Contains(resp.Request.URL.RawQuery, "qr=yes") {
+		t.Fatalf("quick print salah (%s):\n%.500s", resp.Request.URL, h)
+	}
+	resp, _ = cl.Get(base + "/r/1/report?month=dec2026")
+	b, _ = io.ReadAll(resp.Body)
+	h = string(b)
+	if !strings.Contains(h, "data-charts=") || !strings.Contains(h, "nov2026") || !strings.Contains(h, "Rp 3.000") {
+		t.Fatalf("laporan/grafik salah:\n%s", h)
+	}
+}
+
+func TestLoginPage(t *testing.T) {
+	fake := newFake()
+	fake.tables["/ip/hotspot/user/profile"] = append(fake.tables["/ip/hotspot/user/profile"],
+		map[string]any{".id": "*9", "name": "Rp1000", "on-login": `:put (",remc,1000,8h,1000,,Disable,");`},
+		map[string]any{".id": "*8", "name": "Mingguan", "on-login": `:put (",rem,20000,7d,25000,,Disable,");`})
+	cl, base, csrf, done := setupApp(t, fake)
+	defer done()
+	cl.PostForm(base+"/r/1/loginpage/save", url.Values{"csrf": {csrf}, "title": {"RIZKY <NET>"}, "color": {"#ff0000"},
+		"wa": {"+62 812-3456"}, "prices": {"on"}, "member": {"on"}, "announce": {"Promo"}})
+	resp, _ := cl.Get(base + "/r/1/loginpage/download")
+	b, _ := io.ReadAll(resp.Body)
+	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	files := map[string]string{}
+	for _, f := range zr.File {
+		rc, _ := f.Open()
+		x, _ := io.ReadAll(rc)
+		files[f.Name] = string(x)
+	}
+	login := files["login.html"]
+	if len(files) != 5 || !strings.Contains(login, "$(chap-id)") || !strings.Contains(login, "RIZKY &lt;NET&gt;") ||
+		!strings.Contains(login, "wa.me/628123456") || !strings.Contains(login, "Rp 1.000") || !strings.Contains(login, "Rp 25.000") ||
+		strings.Index(login, "Rp 1.000") > strings.Index(login, "Rp 25.000") || !strings.Contains(files["md5.js"], "hexMD5") {
+		t.Fatalf("zip salah: %v\n%s", len(files), login)
+	}
+	resp, _ = cl.Get(base + "/r/1/loginpage/preview?file=status.html")
+	b, _ = io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || strings.Contains(string(b), "$(") || !strings.Contains(string(b), "ab12c") {
+		t.Fatalf("preview salah: %s", b)
+	}
+}
+
+func TestMain(m *testing.M) {
+	noWorker = true
+	os.Exit(m.Run())
+}
+
+func TestBillingIsolir(t *testing.T) {
+	fake := newFake()
+	fake.tables["/ppp/profile"] = []map[string]any{{".id": "*P1", "name": "10M"}, {".id": "*P2", "name": "isolir"}}
+	fake.tables["/ppp/secret"] = []map[string]any{
+		{".id": "*S1", "name": "budi", "profile": "10M", "service": "pppoe", "disabled": "false"},
+		{".id": "*S2", "name": "siti", "profile": "10M", "service": "pppoe", "disabled": "false"},
+	}
+	fake.tables["/ppp/active"] = []map[string]any{{".id": "*A1", "name": "budi"}}
+	cl, base, csrf, done := setupApp(t, fake)
+	defer done()
+	post := func(p string, v url.Values) string {
+		v.Set("csrf", csrf)
+		resp, err := cl.PostForm(base+p, v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	post("/r/1/billing/config", url.Values{"auto": {"on"}, "grace": {"3"}, "mode": {"profile"}, "isolir_profile": {"isolir"}, "wa_template": {"Hai {nama} {tagihan}"}})
+	post("/r/1/billing/customer", url.Values{"secret": {"budi"}, "fee": {"150000"}, "due_day": {"10"}, "phone": {"0812345"}, "active": {"on"}})
+	post("/r/1/billing/customer", url.Values{"secret": {"siti"}, "fee": {"100000"}, "due_day": {"20"}, "active": {"on"}})
+
+	page := post("/r/1/billing/action", url.Values{"act": {"check"}})
+	if !strings.Contains(page, "1 diisolir") {
+		t.Fatalf("budi harus diisolir:\n%s", page)
+	}
+	if fake.tables["/ppp/secret"][0]["profile"] != "isolir" || fake.tables["/ppp/secret"][1]["profile"] != "10M" || len(fake.tables["/ppp/active"]) != 0 {
+		t.Fatalf("isolir salah: %v / active %v", fake.tables["/ppp/secret"], fake.tables["/ppp/active"])
+	}
+	resp, _ := cl.Get(base + "/r/1/billing")
+	b, _ := io.ReadAll(resp.Body)
+	h := string(b)
+	if !strings.Contains(h, "Diisolir") || !strings.Contains(h, "Belum bayar") || !strings.Contains(h, "wa.me/62812345") {
+		t.Fatalf("halaman tagihan salah:\n%s", h)
+	}
+	page = post("/r/1/billing/pay", url.Values{"secret": {"budi"}, "period": {"2026-12"}, "amount": {"150000"}})
+	if !strings.Contains(page, "Isolir dibuka") || fake.tables["/ppp/secret"][0]["profile"] != "10M" {
+		t.Fatalf("buka isolir gagal: %v\n%s", fake.tables["/ppp/secret"][0], page)
+	}
+	if !strings.Contains(page, "Rp 150.000") || !strings.Contains(page, "Lunas") {
+		t.Fatal("ringkasan/status lunas salah")
 	}
 }

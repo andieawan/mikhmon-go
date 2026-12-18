@@ -168,6 +168,8 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, rt *store.Router,
 		s.errorPage(w, r, rt, err)
 		return
 	}
+	now := routerNow(c)
+	expiredOnly := q.Get("expired") == "1"
 	search := strings.ToLower(q.Get("q"))
 	comments := map[string]int{}
 	out := list[:0]
@@ -176,6 +178,15 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, rt *store.Router,
 			continue
 		}
 		if search != "" && !strings.Contains(strings.ToLower(u["name"]+" "+u["comment"]+" "+u["mac-address"]), search) {
+			continue
+		}
+		if exp, ok := commentExpiry(u["comment"]); ok {
+			u["_exp"] = exp.Format("02/01/2006 15:04")
+			if exp.Before(now) {
+				u["_expired"] = "1"
+			}
+		}
+		if expiredOnly && u["_expired"] == "" {
 			continue
 		}
 		out = append(out, u)
@@ -190,7 +201,7 @@ func (s *Server) users(w http.ResponseWriter, r *http.Request, rt *store.Router,
 	sort.Sort(sort.Reverse(sort.StringSlice(batches)))
 	s.render(w, r, "users", &Page{Title: "User Hotspot", Router: rt, Active: "users", Data: map[string]any{
 		"Users": out, "Profiles": s.profileNames(c), "Profile": q.Get("profile"), "Q": q.Get("q"),
-		"Comment": q.Get("comment"), "Batches": batches,
+		"Comment": q.Get("comment"), "Batches": batches, "Expired": expiredOnly,
 		"Templates": append(append([]string{}, builtinTpl...), s.st.TemplateNames()...), "DefTpl": s.st.Setting("voucher_tpl", "default"),
 	}})
 }
@@ -267,6 +278,16 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request, rt *store.Ro
 			act = "remove"
 		}
 	}
+	if act == "remove-expired" {
+		n, err := removeExpired(c, r.FormValue("profile"))
+		if err != nil {
+			s.flash(r, "Gagal: "+err.Error())
+		} else {
+			s.flash(r, fmt.Sprintf("%d user expired dihapus.", n))
+		}
+		redirect(w, r, back)
+		return
+	}
 	if len(ids) == 0 {
 		s.flash(r, "Tidak ada user yang dipilih.")
 		redirect(w, r, back)
@@ -296,6 +317,135 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request, rt *store.Ro
 	} else {
 		s.flash(r, fmt.Sprintf("%d user diproses (%s).", len(ids), act))
 	}
+	redirect(w, r, back)
+}
+
+// commentExpiry membaca tanggal expired dari comment user (format Mikhmon klasik atau ISO).
+func commentExpiry(cm string) (time.Time, bool) {
+	cm = strings.TrimSpace(cm)
+	if len(cm) >= 20 && cm[3] == '/' && cm[6] == '/' {
+		return ros.ParseRosDate(cm[:20])
+	}
+	if len(cm) >= 19 && cm[4] == '-' && cm[7] == '-' {
+		return ros.ParseRosDate(cm[:19])
+	}
+	return time.Time{}, false
+}
+
+// removeExpired menghapus user yang tanggal expired-nya sudah lewat (opsional per profile)
+// beserta sesi aktifnya.
+func removeExpired(c ros.Client, profile string) (int, error) {
+	filter := map[string]string{}
+	if profile != "" && profile != "all" {
+		filter["profile"] = profile
+	}
+	list, err := c.Print("/ip/hotspot/user", filter, ".id", "name", "comment")
+	if err != nil {
+		return 0, err
+	}
+	now := routerNow(c)
+	var ids []string
+	names := map[string]bool{}
+	for _, u := range list {
+		if exp, ok := commentExpiry(u["comment"]); ok && exp.Before(now) {
+			ids = append(ids, u[".id"])
+			names[u["name"]] = true
+		}
+	}
+	if len(ids) == 0 {
+		return 0, nil
+	}
+	if act, err := c.Print("/ip/hotspot/active", nil, ".id", "user"); err == nil {
+		var aid []string
+		for _, a := range act {
+			if names[a["user"]] {
+				aid = append(aid, a[".id"])
+			}
+		}
+		c.Remove("/ip/hotspot/active", aid...)
+	}
+	for i := 0; i < len(ids); i += 100 { // per 100 agar perintah tidak terlalu panjang
+		j := i + 100
+		if j > len(ids) {
+			j = len(ids)
+		}
+		if err := c.Remove("/ip/hotspot/user", ids[i:j]...); err != nil {
+			return i, err
+		}
+	}
+	return len(ids), nil
+}
+
+// ---------- edit user ----------
+
+func (s *Server) userEdit(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	name := r.URL.Query().Get("name")
+	list, err := c.Print("/ip/hotspot/user", map[string]string{"name": name})
+	if err != nil || len(list) == 0 {
+		s.errorPage(w, r, rt, fmt.Errorf("user %q tidak ditemukan", name))
+		return
+	}
+	u := list[0]
+	if exp, ok := commentExpiry(u["comment"]); ok {
+		u["_exp"] = exp.Format("02/01/2006 15:04")
+	}
+	// data limit ditampilkan dalam MB/GB
+	dl, unit := "", "MB"
+	if b, err := strconv.ParseFloat(u["limit-bytes-total"], 64); err == nil && b > 0 {
+		if b >= 1073741824 && int64(b)%1073741824 == 0 {
+			dl, unit = strconv.FormatFloat(b/1073741824, 'f', -1, 64), "GB"
+		} else {
+			dl = strconv.FormatFloat(b/1048576, 'f', -1, 64)
+		}
+	}
+	srv, _ := c.Print("/ip/hotspot", nil, "name")
+	s.render(w, r, "user_edit", &Page{Title: "Edit User " + name, Router: rt, Active: "users", Data: map[string]any{
+		"U": u, "Profiles": s.profileNames(c), "Servers": srv, "DL": dl, "Unit": unit,
+		"Back": r.URL.Query().Get("back"),
+	}})
+}
+
+func (s *Server) userUpdate(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	id := r.FormValue("id")
+	name := strings.TrimSpace(r.FormValue("name"))
+	a := map[string]string{
+		"server":   r.FormValue("server"),
+		"name":     name,
+		"password": r.FormValue("password"),
+		"profile":  r.FormValue("profile"),
+		"comment":  strings.TrimSpace(r.FormValue("comment")),
+		"disabled": map[bool]string{true: "yes", false: "no"}[r.FormValue("disabled") == "on"],
+	}
+	if a["server"] == "" {
+		a["server"] = "all"
+	}
+	a["limit-uptime"] = strings.TrimSpace(r.FormValue("timelimit"))
+	if a["limit-uptime"] == "" {
+		a["limit-uptime"] = "0s"
+	}
+	a["limit-bytes-total"] = limitBytes(r.FormValue("datalimit"), r.FormValue("unit"))
+	if a["limit-bytes-total"] == "" {
+		a["limit-bytes-total"] = "0"
+	}
+	a["mac-address"] = strings.TrimSpace(r.FormValue("mac"))
+	if a["mac-address"] == "" {
+		a["mac-address"] = "00:00:00:00:00:00"
+	}
+	back := r.FormValue("back")
+	if !strings.HasPrefix(back, "/r/") {
+		back = rpath(rt, "/hotspot/users?q="+url.QueryEscape(name))
+	}
+	if name == "" || id == "" {
+		s.flash(r, "Username wajib diisi.")
+		redirect(w, r, back)
+		return
+	}
+	if err := c.Set("/ip/hotspot/user", id, a); err != nil {
+		s.flash(r, "Gagal menyimpan: "+err.Error())
+		redirect(w, r, rpath(rt, "/hotspot/users/edit?name="+url.QueryEscape(r.FormValue("orig"))))
+		return
+	}
+	s.flash(r, "User "+name+" tersimpan.")
 	redirect(w, r, back)
 }
 
@@ -331,36 +481,43 @@ func (s *Server) generateForm(w http.ResponseWriter, r *http.Request, rt *store.
 		Data: map[string]any{"Profiles": s.profileNames(c), "Servers": srv}})
 }
 
-func (s *Server) generatePost(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
-	qty, _ := strconv.Atoi(r.FormValue("qty"))
-	length, _ := strconv.Atoi(r.FormValue("length"))
+// genOptsFrom membangun opsi generate dari nilai form/preset. Mengembalikan comment batch.
+func genOptsFrom(v func(string) string) (ros.GenOpts, string, error) {
+	qty, _ := strconv.Atoi(v("qty"))
+	length, _ := strconv.Atoi(v("length"))
 	if qty < 1 || qty > 2000 {
-		s.flash(r, "Jumlah harus 1–2000.")
-		redirect(w, r, rpath(rt, "/hotspot/generate"))
-		return
+		return ros.GenOpts{}, "", fmt.Errorf("jumlah harus 1–2000")
 	}
 	if length < 3 || length > 12 {
 		length = 5
 	}
-	chars := charsets[r.FormValue("charset")]
+	chars := charsets[v("charset")]
 	if chars == "" {
 		chars = charsets["lower1"]
 	}
-	eq := r.FormValue("mode") == "vc"
+	eq := v("mode") != "up"
 	code := "up"
 	if eq {
 		code = "vc"
 	}
-	comment := fmt.Sprintf("%s-%s-%s-%s", code, randDigits(), time.Now().Format("01.02.06"), rosClean(r.FormValue("comment")))
-	opts := ros.GenOpts{Qty: qty, Server: r.FormValue("server"), Profile: r.FormValue("profile"),
-		Prefix: rosClean(r.FormValue("prefix")), Chars: chars, Length: length, UserEqPass: eq,
-		TimeLimit: strings.TrimSpace(r.FormValue("timelimit")), DataLimit: limitBytes(r.FormValue("datalimit"), r.FormValue("unit")),
-		Comment: comment}
-	var err error
-	if r.FormValue("engine") == "script" {
-		err = generateViaScript(c, opts)
-	} else {
-		err = generateViaAPI(c, opts)
+	comment := fmt.Sprintf("%s-%s-%s-%s", code, randDigits(), time.Now().Format("01.02.06"), rosClean(v("comment")))
+	return ros.GenOpts{Qty: qty, Server: v("server"), Profile: v("profile"),
+		Prefix: rosClean(v("prefix")), Chars: chars, Length: length, UserEqPass: eq,
+		TimeLimit: strings.TrimSpace(v("timelimit")), DataLimit: limitBytes(v("datalimit"), v("unit")),
+		Comment: comment}, comment, nil
+}
+
+func runGenerate(c ros.Client, o ros.GenOpts, engine string) error {
+	if engine == "script" {
+		return generateViaScript(c, o)
+	}
+	return generateViaAPI(c, o)
+}
+
+func (s *Server) generatePost(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	opts, comment, err := genOptsFrom(r.FormValue)
+	if err == nil {
+		err = runGenerate(c, opts, r.FormValue("engine"))
 	}
 	if err != nil {
 		s.flash(r, "Generate gagal: "+err.Error())
@@ -552,7 +709,8 @@ func (s *Server) profiles(w http.ResponseWriter, r *http.Request, rt *store.Rout
 }
 
 func (s *Server) profileForm(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
-	data := map[string]any{"Item": ros.Item{"shared-users": "1"}, "Meta": ros.ProfileMeta{ExpMode: "rem", Lock: "Disable"}}
+	data := map[string]any{"Item": ros.Item{"shared-users": "1", "idle-timeout": "none", "keepalive-timeout": "2m",
+		"status-autorefresh": "1m", "add-mac-cookie": "yes", "mac-cookie-timeout": "3d"}, "Meta": ros.ProfileMeta{ExpMode: "rem", Lock: "Disable"}}
 	if name := r.URL.Query().Get("name"); name != "" {
 		ps, err := c.Print("/ip/hotspot/user/profile", map[string]string{"name": name})
 		if err != nil || len(ps) == 0 {
@@ -588,13 +746,20 @@ func (s *Server) profileSave(w http.ResponseWriter, r *http.Request, rt *store.R
 		m.Lock = "Disable"
 	}
 	a := map[string]string{
-		"name":               name,
-		"shared-users":       strings.TrimSpace(r.FormValue("shared")),
-		"rate-limit":         strings.TrimSpace(r.FormValue("ratelimit")),
-		"address-pool":       r.FormValue("pool"),
-		"parent-queue":       r.FormValue("parent"),
-		"on-login":           ros.OnLogin(name, m),
-		"status-autorefresh": "1m",
+		"name":         name,
+		"shared-users": strings.TrimSpace(r.FormValue("shared")),
+		"rate-limit":   strings.TrimSpace(r.FormValue("ratelimit")),
+		"address-pool": r.FormValue("pool"),
+		"parent-queue": r.FormValue("parent"),
+		"on-login":     ros.OnLogin(name, m),
+	}
+	for _, k := range []string{"idle-timeout", "keepalive-timeout", "status-autorefresh", "mac-cookie-timeout"} {
+		if v := strings.TrimSpace(r.FormValue(k)); v != "" {
+			a[k] = v
+		}
+	}
+	if v := r.FormValue("add-mac-cookie"); v == "yes" || v == "no" {
+		a["add-mac-cookie"] = v
 	}
 	if a["shared-users"] == "" {
 		a["shared-users"] = "1"

@@ -28,7 +28,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.2.0"
+const Version = "0.3.0"
 
 type Server struct {
 	st       *store.Store
@@ -37,6 +37,7 @@ type Server struct {
 	sessions map[string]*session
 	secret   []byte
 	fails    map[string]*failInfo // pembatas percobaan login per IP
+	pool     *pool
 }
 
 type session struct {
@@ -53,12 +54,18 @@ type failInfo struct {
 
 const sessionIdle = 60 * time.Minute
 
+// noWorker dimatikan di tes.
+var noWorker = false
+
 func New(st *store.Store) (*Server, error) {
-	s := &Server{st: st, sessions: map[string]*session{}, secret: st.SessionSecret(), fails: map[string]*failInfo{}}
+	s := &Server{st: st, sessions: map[string]*session{}, secret: st.SessionSecret(), fails: map[string]*failInfo{}, pool: newPool()}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
 	go s.gc()
+	if !noWorker {
+		go s.billingWorker()
+	}
 	return s, nil
 }
 
@@ -266,7 +273,7 @@ func redirect(w http.ResponseWriter, r *http.Request, to string) {
 func (s *Server) secure(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("X-Frame-Options", "DENY")
+		h.Set("X-Frame-Options", "SAMEORIGIN")
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("Referrer-Policy", "same-origin")
 		next.ServeHTTP(w, r)
@@ -305,12 +312,12 @@ func (s *Server) withRouter(h func(http.ResponseWriter, *http.Request, *store.Ro
 			http.NotFound(w, r)
 			return
 		}
-		c, err := dial(rt)
+		c, release, err := s.pool.acquire(rt)
 		if err != nil {
 			s.errorPage(w, r, rt, fmt.Errorf("gagal terhubung ke router %s (%s): %w", rt.Session, rt.Host, err))
 			return
 		}
-		defer c.Close()
+		defer release()
 		h(w, r, rt, c)
 	})
 }
@@ -361,9 +368,19 @@ func (s *Server) Handler() http.Handler {
 	r("GET /hotspot/users/add", s.userForm)
 	r("POST /hotspot/users/add", s.userAdd)
 	r("POST /hotspot/users/action", s.userAction)
+	r("GET /hotspot/users/edit", s.userEdit)
+	r("POST /hotspot/users/edit", s.userUpdate)
 	r("GET /hotspot/generate", s.generateForm)
 	r("POST /hotspot/generate", s.generatePost)
 	r("GET /hotspot/print", s.printVouchers)
+	r("GET /loginpage", s.loginPage)
+	r("POST /loginpage/save", s.loginPageSave)
+	r("GET /loginpage/preview", s.loginPagePreview)
+	r("GET /loginpage/download", s.loginPageZip)
+	r("GET /quickprint", s.quickPage)
+	r("POST /quickprint/save", s.quickSave)
+	r("POST /quickprint/delete", s.quickDelete)
+	r("POST /quickprint/run", s.quickRun)
 	r("GET /hotspot/profiles", s.profiles)
 	r("GET /hotspot/profiles/form", s.profileForm)
 	r("POST /hotspot/profiles/save", s.profileSave)
@@ -382,6 +399,13 @@ func (s *Server) Handler() http.Handler {
 	r("POST /ppp/active/remove", s.pppActiveRemove)
 	r("GET /ppp/inactive", s.pppInactive)
 
+	r("GET /billing", s.billing)
+	r("POST /billing/config", s.billingConfigSave)
+	r("POST /billing/customer", s.billingCustomerSave)
+	r("POST /billing/customer/delete", s.billingCustomerDelete)
+	r("POST /billing/pay", s.billingPay)
+	r("POST /billing/payment/delete", s.billingPaymentDelete)
+	r("POST /billing/action", s.billingAction)
 	r("GET /report", s.report)
 	r("GET /report/csv", s.reportCSV)
 	r("POST /report/remove", s.reportRemove)

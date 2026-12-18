@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="id"><head><title>{{.Title}}</title>{{template "style" .}}</head>
+<body>
+$(if chap-id)
+<form name="sendin" action="$(link-login-only)" method="post" style="display:none">
+<input type="hidden" name="username"><input type="hidden" name="password">
+<input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="true">
+</form>
+<script src="/md5.js"></script>
+$(endif)
+<div class="box">
+  <div class="hd"><h1>{{.Title}}</h1>{{with .Subtitle}}<p>{{.}}</p>{{end}}</div>
+  <div class="bd">
+    $(if error)<div class="err">$(error)</div>$(endif)
+    {{if .Member}}<div class="tabs"><button type="button" id="t1" class="on" onclick="tab(1)">Voucher</button><button type="button" id="t2" onclick="tab(2)">Member</button></div>{{end}}
+    <form name="login" action="$(link-login-only)" method="post" onsubmit="return doLogin()">
+      <input type="hidden" name="dst" value="$(link-orig)"><input type="hidden" name="popup" value="true">
+      <div id="fv"><input class="code" id="vcode" placeholder="Masukkan kode voucher" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" autofocus></div>
+      {{if .Member}}<div id="fm" style="display:none"><input name="username" id="user" placeholder="Username" value="$(username)" autocapitalize="off"><input name="password" id="pass" type="password" placeholder="Password"></div>{{else}}
+      <input type="hidden" name="username" id="user"><input type="hidden" name="password" id="pass">{{end}}
+      <button class="btn">Masuk</button>
+    </form>
+    {{with .Announce}}<div class="info">{{.}}</div>{{end}}
+    {{if .Prices}}<h3>Daftar Harga</h3><table>{{range .Prices}}<tr><td>{{.Name}}{{with .Validity}} <small>({{.}})</small>{{end}}</td><td class="r">{{.Price}}</td></tr>{{end}}</table>{{end}}
+  </div>
+  <div class="ft">{{with .WA}}Beli voucher / bantuan: <a href="https://wa.me/{{.}}">WhatsApp</a><br>{{end}}$(identity)</div>
+</div>
+<script>
+var mode=1;
+function tab(n){mode=n;document.getElementById('t1').className=n==1?'on':'';document.getElementById('t2').className=n==2?'on':'';
+  document.getElementById('fv').style.display=n==1?'':'none';document.getElementById('fm').style.display=n==2?'':'none'}
+function doLogin(){
+  var u,p;
+  if(mode==1){u=p=document.getElementById('vcode').value.trim()}else{u=document.getElementById('user').value.trim();p=document.getElementById('pass').value}
+  if(!u){return false}
+  var cid='$(chap-id)';
+  if(cid&&document.sendin&&typeof hexMD5=='function'){
+    document.sendin.username.value=u;document.sendin.password.value=hexMD5(cid+p+'$(chap-challenge)');document.sendin.submit();return false}
+  document.getElementById('user').value=u;document.getElementById('pass').value=p;return true}
+// login otomatis dari QR: http://dns/login?username=..&password=..
+(function(){var q=location.search,err='$(error)';if(!q||err)return;var P={};q.substring(1).split('&').forEach(function(kv){var a=kv.split('=');P[a[0]]=decodeURIComponent((a[1]||'').replace(/\+/g,' '))});
+  var u=P.username||P.u,p=P.password||P.p;if(!u)return;
+  if(p===undefined||p===u){document.getElementById('vcode').value=u;mode=1}else{if(document.getElementById('fm'))tab(2);document.getElementById('user').value=u;document.getElementById('pass').value=p;mode=2}
+  doLogin()})();
+</script>
+</body></html>

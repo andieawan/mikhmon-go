@@ -1,0 +1,18 @@
+{{define "style"}}<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="pragma" content="no-cache"><meta http-equiv="expires" content="-1">
+<style>
+:root{--c:{{.Color}}}*{box-sizing:border-box}body{margin:0;min-height:100vh;font:15px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:#1f2430;
+background:linear-gradient(160deg,var(--c),#111827);display:flex;align-items:center;justify-content:center;padding:18px}
+.box{width:100%;max-width:380px;background:#fff;border-radius:16px;box-shadow:0 10px 40px rgba(0,0,0,.35);overflow:hidden}
+.hd{background:var(--c);color:#fff;padding:22px 20px;text-align:center}.hd h1{margin:0;font-size:22px}.hd p{margin:4px 0 0;opacity:.9;font-size:13px}
+.bd{padding:18px 20px 20px}.tabs{display:flex;background:#eef1f5;border-radius:10px;padding:4px;margin-bottom:14px}
+.tabs button{flex:1;border:0;background:none;padding:8px;border-radius:8px;font-weight:600;color:#555;cursor:pointer}.tabs button.on{background:#fff;color:var(--c);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+input{width:100%;padding:12px 14px;border:1.5px solid #d6dbe3;border-radius:10px;font-size:16px;margin-bottom:10px;outline:none}input:focus{border-color:var(--c)}
+.code{text-align:center;letter-spacing:.15em;font-weight:700;text-transform:none}.code::placeholder{letter-spacing:normal;font-weight:400}
+.btn{width:100%;padding:12px;border:0;border-radius:10px;background:var(--c);color:#fff;font-size:16px;font-weight:700;cursor:pointer}
+.err{background:#fdecea;color:#b3261e;padding:10px 12px;border-radius:10px;margin-bottom:12px;font-size:14px}
+.info{background:#eef6ff;color:#174a7c;padding:10px 12px;border-radius:10px;margin:12px 0 0;font-size:13px;white-space:pre-line}
+table{width:100%;border-collapse:collapse;margin-top:12px;font-size:14px}td{padding:7px 4px;border-bottom:1px solid #eef1f5}td.r{text-align:right;font-weight:700;color:var(--c)}
+h3{font-size:14px;margin:16px 0 4px;color:#555}.ft{text-align:center;font-size:12px;color:#8a93a3;padding:0 16px 16px}.ft a{color:var(--c);font-weight:600;text-decoration:none}
+.st td:first-child{color:#667}.st td:last-child{text-align:right;font-weight:600}
+</style>{{end}}

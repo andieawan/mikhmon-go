@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"crypto/tls"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -20,6 +21,21 @@ import (
 )
 
 type Item = map[string]string
+
+// DeviceError: router menjawab dengan galat (perintah salah, item tidak ada, dll) — koneksi masih sehat.
+type DeviceError struct{ Msg string }
+
+func (e *DeviceError) Error() string { return e.Msg }
+
+// IsConnErr: true jika galat berasal dari koneksi (putus/timeout), bukan jawaban router.
+func IsConnErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	var de *DeviceError
+	var rde *routeros.DeviceError
+	return !errors.As(err, &de) && !errors.As(err, &rde)
+}
 
 // Client: path memakai gaya API, mis. "/ip/hotspot/user".
 type Client interface {
@@ -60,26 +76,54 @@ func Dial(c Config) (Client, error) {
 			return nil, err
 		}
 		return rc, nil
-	case "api-ssl":
-		if c.Port == 0 {
-			c.Port = 8729
-		}
-		cl, err := routeros.DialTLSTimeout(net.JoinHostPort(c.Host, strconv.Itoa(c.Port)), c.Username, c.Password,
-			&tls.Config{InsecureSkipVerify: c.InsecureTLS}, c.Timeout)
-		if err != nil {
-			return nil, err
-		}
-		return &apiClient{c: cl}, nil
 	default:
 		if c.Port == 0 {
 			c.Port = 8728
+			if c.Type == "api-ssl" {
+				c.Port = 8729
+			}
 		}
-		cl, err := routeros.DialTimeout(net.JoinHostPort(c.Host, strconv.Itoa(c.Port)), c.Username, c.Password, c.Timeout)
+		addr := net.JoinHostPort(c.Host, strconv.Itoa(c.Port))
+		d := &net.Dialer{Timeout: c.Timeout, KeepAlive: 30 * time.Second}
+		var conn net.Conn
+		var err error
+		if c.Type == "api-ssl" {
+			conn, err = tls.DialWithDialer(d, "tcp", addr, &tls.Config{InsecureSkipVerify: c.InsecureTLS})
+		} else {
+			conn, err = d.Dial("tcp", addr)
+		}
 		if err != nil {
+			return nil, err
+		}
+		dc := &deadlineConn{Conn: conn, d: 60 * time.Second}
+		cl, err := routeros.NewClient(dc)
+		if err != nil {
+			conn.Close()
+			return nil, err
+		}
+		if err := cl.Login(c.Username, c.Password); err != nil {
+			cl.Close()
 			return nil, err
 		}
 		return &apiClient{c: cl}, nil
 	}
+}
+
+// deadlineConn memberi batas waktu tiap baca/tulis agar koneksi yang mati diam-diam
+// (router reboot, NAT timeout) tidak membuat request menggantung selamanya.
+type deadlineConn struct {
+	net.Conn
+	d time.Duration
+}
+
+func (c *deadlineConn) Read(b []byte) (int, error) {
+	c.Conn.SetReadDeadline(time.Now().Add(c.d))
+	return c.Conn.Read(b)
+}
+
+func (c *deadlineConn) Write(b []byte) (int, error) {
+	c.Conn.SetWriteDeadline(time.Now().Add(c.d))
+	return c.Conn.Write(b)
 }
 
 // ---------------- API ----------------
@@ -189,7 +233,7 @@ func (r *restClient) do(method, path string, body any) ([]byte, error) {
 		if msg == "" {
 			msg = resp.Status
 		}
-		return nil, fmt.Errorf("REST %s %s: %s", method, path, msg)
+		return nil, &DeviceError{Msg: fmt.Sprintf("REST %s %s: %s", method, path, msg)}
 	}
 	return data, nil
 }

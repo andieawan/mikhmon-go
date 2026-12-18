@@ -10,6 +10,7 @@
       {{range $d.Batches}}<option {{if eq . $d.Comment}}selected{{end}}>{{.}}</option>{{end}}
     </select>
     <input name="q" value="{{$d.Q}}" placeholder="cari user / comment / MAC">
+    <label class="chk inline-chk"><input type="checkbox" name="expired" value="1" {{if $d.Expired}}checked{{end}} onchange="this.form.submit()"> Hanya expired</label>
     <button class="btn">Cari</button>
     <a class="btn primary" href="{{$r}}/hotspot/users/add">➕ Tambah</a>
     <a class="btn" href="{{$r}}/hotspot/generate">🎟️ Generate</a>
@@ -22,6 +23,7 @@
   <input type="hidden" name="csrf" value="{{.CSRF}}">
   <input type="hidden" name="back" value="{{$r}}/hotspot/users?profile={{$d.Profile}}&comment={{$d.Comment}}&q={{$d.Q}}">
   <input type="hidden" name="comment" value="{{$d.Comment}}">
+  <input type="hidden" name="profile" value="{{$d.Profile}}">
   <div class="row">
     <b>{{len $d.Users}} user</b>
     <select name="act">
@@ -29,23 +31,25 @@
       <option value="enable">Enable</option><option value="disable">Disable</option>
       <option value="reset">Reset counter</option><option value="remove">Hapus</option>
       {{if $d.Comment}}<option value="remove-comment">Hapus SEMUA user batch ini</option>{{end}}
+      <option value="remove-expired">Hapus SEMUA user expired{{if $d.Profile}}{{if ne $d.Profile "all"}} (profile {{$d.Profile}}){{end}}{{end}}</option>
     </select>
     <button class="btn" onclick="return confirmAct(this.form)">Jalankan</button>
   </div>
   <div class="scroll"><table class="tbl">
-    <thead><tr><th><input type="checkbox" onclick="checkAll(this)"></th><th>Username</th><th>Password</th><th>Profile</th><th>MAC</th><th>Uptime</th><th>Bytes In/Out</th><th>Limit</th><th>Comment</th><th></th></tr></thead>
+    <thead><tr><th><input type="checkbox" onclick="checkAll(this)"></th><th>Username</th><th>Password</th><th>Profile</th><th>MAC</th><th>Uptime</th><th>Bytes In/Out</th><th>Limit</th><th>Comment</th><th>Expired</th><th></th></tr></thead>
     <tbody>
     {{range $d.Users}}
-    <tr class="{{if truthy (index . "disabled")}}dis{{end}}">
+    <tr class="{{if truthy (index . "disabled")}}dis{{end}} {{if index . "_expired"}}exp{{end}}">
       <td><input type="checkbox" name="id" value="{{index . ".id"}}"></td>
-      <td><b>{{index . "name"}}</b></td><td>{{index . "password"}}</td><td>{{index . "profile"}}</td>
+      <td><a href="{{$r}}/hotspot/users/edit?name={{index . "name"}}"><b>{{index . "name"}}</b></a></td><td>{{index . "password"}}</td><td>{{index . "profile"}}</td>
       <td>{{index . "mac-address"}}</td><td>{{index . "uptime"}}</td>
       <td>{{bytes (index . "bytes-in")}} / {{bytes (index . "bytes-out")}}</td>
       <td>{{index . "limit-uptime"}} {{bytes (index . "limit-bytes-total")}}</td>
       <td>{{index . "comment"}}</td>
+      <td class="nowrap">{{with index . "_exp"}}{{.}}{{end}}</td>
       <td class="nowrap"><a target="_blank" title="Cetak" href="{{$r}}/hotspot/print?user={{index . "name"}}">🖨️</a> <a target="_blank" title="Cetak + QR" href="{{$r}}/hotspot/print?user={{index . "name"}}&qr=yes">🔳</a></td>
     </tr>
-    {{else}}<tr><td colspan="10" class="muted">Tidak ada user.</td></tr>{{end}}
+    {{else}}<tr><td colspan="11" class="muted">Tidak ada user.</td></tr>{{end}}
     </tbody></table></div>
 </form>
 {{end}}

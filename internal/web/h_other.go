@@ -2,9 +2,11 @@ package web
 
 import (
 	"encoding/csv"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -195,27 +197,84 @@ func reportMonth(r *http.Request, c ros.Client) string {
 	return ros.MonthOwner(routerNow(c))
 }
 
+type chartData struct {
+	Labels []string  `json:"labels"`
+	Values []float64 `json:"values"`
+}
+
 func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	month := reportMonth(r, c)
 	day := r.URL.Query().Get("day")
-	list, err := s.sales(c, month, day)
+	// semua catatan penjualan sekali ambil: untuk tabel bulan ini + grafik 12 bulan
+	all, err := c.Print("/system/script", map[string]string{"comment": "mikhmon"}, ".id", "name", "owner", "source")
 	if err != nil {
 		s.errorPage(w, r, rt, err)
 		return
 	}
+	byMonth := map[string]float64{}
+	var list []ros.Sale
+	for _, it := range all {
+		sl, ok := ros.ParseSale(it[".id"], it["name"])
+		if !ok {
+			continue
+		}
+		owner := it["owner"]
+		if owner == "" && !sl.When.IsZero() {
+			owner = ros.MonthOwner(sl.When)
+		}
+		byMonth[owner] += sl.Price
+		if owner != month {
+			continue
+		}
+		if day != "" && it["source"] != day && sl.When.Format("2006-01-02") != day {
+			continue
+		}
+		list = append(list, sl)
+	}
+	sort.Slice(list, func(i, j int) bool { return list[i].When.After(list[j].When) })
+
 	var total float64
 	byProfile := map[string]float64{}
+	now := routerNow(c)
+	// grafik harian bulan terpilih
+	mt, ok := ros.ParseRosDate(month[:3] + "/01/" + month[3:])
+	if !ok {
+		mt = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
+	}
+	days := time.Date(mt.Year(), mt.Month()+1, 0, 0, 0, 0, 0, time.Local).Day()
+	daily := chartData{Values: make([]float64, days)}
+	for i := 1; i <= days; i++ {
+		daily.Labels = append(daily.Labels, strconv.Itoa(i))
+	}
 	for _, sl := range list {
 		total += sl.Price
 		byProfile[sl.Profile] += sl.Price
+		if !sl.When.IsZero() && sl.When.Day() <= days {
+			daily.Values[sl.When.Day()-1] += sl.Price
+		}
 	}
-	now := routerNow(c)
 	var months []string
-	for i := 0; i < 12; i++ {
-		months = append(months, ros.MonthOwner(now.AddDate(0, -i, 0)))
+	monthly := chartData{}
+	for i := 11; i >= 0; i-- {
+		m := ros.MonthOwner(time.Date(now.Year(), now.Month()-time.Month(i), 1, 0, 0, 0, 0, time.Local))
+		months = append([]string{m}, months...)
+		monthly.Labels = append(monthly.Labels, m[:3]+m[5:])
+		monthly.Values = append(monthly.Values, byMonth[m])
 	}
+	prof := chartData{}
+	keys := make([]string, 0, len(byProfile))
+	for k := range byProfile {
+		keys = append(keys, k)
+	}
+	sort.Slice(keys, func(i, j int) bool { return byProfile[keys[i]] > byProfile[keys[j]] })
+	for _, k := range keys {
+		prof.Labels = append(prof.Labels, k)
+		prof.Values = append(prof.Values, byProfile[k])
+	}
+	charts, _ := json.Marshal(map[string]any{"daily": daily, "monthly": monthly, "profile": prof, "currency": rt.Currency})
 	s.render(w, r, "report", &Page{Title: "Laporan Penjualan", Router: rt, Active: "report", Data: map[string]any{
 		"Sales": list, "Total": total, "Month": month, "Months": months, "Day": day, "ByProfile": byProfile,
+		"Charts": string(charts),
 	}})
 }
 
@@ -325,9 +384,9 @@ func (s *Server) systemPower(w http.ResponseWriter, r *http.Request, rt *store.R
 		redirect(w, r, rpath(rt, "/"))
 		return
 	}
-	// koneksi bisa langsung putus saat router reboot — abaikan galat.
-	go c.Exec("/system/"+op, nil)
-	time.Sleep(1 * time.Second)
+	// koneksi bisa langsung putus saat router reboot — abaikan galat, buang koneksi dari pool.
+	c.Exec("/system/"+op, nil)
+	go func() { time.Sleep(2 * time.Second); s.pool.invalidate(rt.ID) }()
 	s.flash(r, "Perintah "+op+" dikirim ke "+rt.Session+".")
 	redirect(w, r, "/")
 }

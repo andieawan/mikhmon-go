@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -55,6 +56,7 @@ CREATE TABLE IF NOT EXISTS routers (
   reload INTEGER NOT NULL DEFAULT 10, iface TEXT NOT NULL DEFAULT 'ether1', idle_timeout INTEGER NOT NULL DEFAULT 10,
   live_report INTEGER NOT NULL DEFAULT 0, insecure_tls INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS quickprints (id INTEGER PRIMARY KEY, router_id INTEGER NOT NULL, name TEXT NOT NULL, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS templates (name TEXT PRIMARY KEY, source TEXT NOT NULL, updated TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 `
 
@@ -67,7 +69,7 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema); err != nil {
+	if _, err := db.Exec(schema + billingSchema); err != nil {
 		return nil, fmt.Errorf("migrasi: %w", err)
 	}
 	key, err := loadKey(filepath.Join(dataDir, "secret.key"))
@@ -265,6 +267,8 @@ func (s *Store) SaveRouter(r *Router) error {
 
 func (s *Store) DeleteRouter(id int64) error {
 	_, err := s.db.Exec(`DELETE FROM routers WHERE id=?`, id)
+	s.db.Exec(`DELETE FROM quickprints WHERE router_id=?`, id)
+	s.db.Exec(`DELETE FROM billing_customers WHERE router_id=?`, id)
 	return err
 }
 
@@ -341,4 +345,71 @@ func (s *Store) SeedTemplate(name, src string) {
 	if _, ok := s.Template(name); !ok {
 		s.SaveTemplate(name, src)
 	}
+}
+
+// ---------- quick print ----------
+
+type QuickPrint struct {
+	ID       int64  `json:"-"`
+	RouterID int64  `json:"-"`
+	Name     string `json:"-"`
+	Qty      int    `json:"qty"`
+	Server   string `json:"server"`
+	Profile  string `json:"profile"`
+	Mode     string `json:"mode"` // vc | up
+	Length   int    `json:"length"`
+	Charset  string `json:"charset"`
+	Prefix   string `json:"prefix"`
+	TimeLim  string `json:"timelimit"`
+	DataLim  string `json:"datalimit"`
+	Unit     string `json:"unit"`
+	Comment  string `json:"comment"`
+	Engine   string `json:"engine"`
+	Template string `json:"tpl"`
+	QR       bool   `json:"qr"`
+}
+
+func (s *Store) QuickPrints(routerID int64) []QuickPrint {
+	rows, err := s.db.Query(`SELECT id,name,data FROM quickprints WHERE router_id=? ORDER BY name`, routerID)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []QuickPrint
+	for rows.Next() {
+		var q QuickPrint
+		var data string
+		rows.Scan(&q.ID, &q.Name, &data)
+		json.Unmarshal([]byte(data), &q)
+		q.RouterID = routerID
+		out = append(out, q)
+	}
+	return out
+}
+
+func (s *Store) QuickPrintByID(routerID, id int64) (QuickPrint, bool) {
+	for _, q := range s.QuickPrints(routerID) {
+		if q.ID == id {
+			return q, true
+		}
+	}
+	return QuickPrint{}, false
+}
+
+func (s *Store) SaveQuickPrint(q *QuickPrint) error {
+	b, _ := json.Marshal(q)
+	if q.ID == 0 {
+		res, err := s.db.Exec(`INSERT INTO quickprints(router_id,name,data) VALUES(?,?,?)`, q.RouterID, q.Name, string(b))
+		if err == nil {
+			q.ID, _ = res.LastInsertId()
+		}
+		return err
+	}
+	_, err := s.db.Exec(`UPDATE quickprints SET name=?,data=? WHERE id=? AND router_id=?`, q.Name, string(b), q.ID, q.RouterID)
+	return err
+}
+
+func (s *Store) DeleteQuickPrint(routerID, id int64) error {
+	_, err := s.db.Exec(`DELETE FROM quickprints WHERE id=? AND router_id=?`, id, routerID)
+	return err
 }

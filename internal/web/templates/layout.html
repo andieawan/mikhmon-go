@@ -30,17 +30,20 @@
   <div class="grp">Hotspot</div>
   <a href="{{$r}}/hotspot/users" class="{{if eq $.Active "users"}}on{{end}}">👥 User List</a>
   <a href="{{$r}}/hotspot/users/add">➕ Tambah User</a>
+  <a href="{{$r}}/quickprint" class="{{if eq $.Active "quick"}}on{{end}}">⚡ Quick Print</a>
   <a href="{{$r}}/hotspot/generate" class="{{if eq $.Active "generate"}}on{{end}}">🎟️ Generate</a>
   <a href="{{$r}}/hotspot/profiles" class="{{if eq $.Active "profiles"}}on{{end}}">🧾 User Profile</a>
   <a href="{{$r}}/hotspot/active" class="{{if eq $.Active "active"}}on{{end}}">📶 Hotspot Active</a>
   <a href="{{$r}}/hotspot/hosts" class="{{if eq $.Active "hosts"}}on{{end}}">💻 Hosts</a>
   <a href="{{$r}}/hotspot/ipbinding" class="{{if eq $.Active "ipbinding"}}on{{end}}">🔗 IP Bindings</a>
   <a href="{{$r}}/hotspot/cookies" class="{{if eq $.Active "cookies"}}on{{end}}">🍪 Cookies</a>
+  <a href="{{$r}}/loginpage" class="{{if eq $.Active "loginpage"}}on{{end}}">🔐 Halaman Login</a>
   <div class="grp">PPP</div>
   <a href="{{$r}}/ppp/secrets" class="{{if eq $.Active "ppp-secrets"}}on{{end}}">🔑 PPP Secrets</a>
   <a href="{{$r}}/ppp/profiles" class="{{if eq $.Active "ppp-profiles"}}on{{end}}">📋 PPP Profiles</a>
   <a href="{{$r}}/ppp/active" class="{{if eq $.Active "ppp-active"}}on{{end}}">🟢 PPP Active</a>
   <a href="{{$r}}/ppp/inactive" class="{{if eq $.Active "ppp-inactive"}}on{{end}}">⚪ PPP Inactive</a>
+  <a href="{{$r}}/billing" class="{{if eq $.Active "billing"}}on{{end}}">🧾 Tagihan PPPoE</a>
   <div class="grp">Lainnya</div>
   <a href="{{$r}}/report" class="{{if eq $.Active "report"}}on{{end}}">💰 Laporan</a>
   <a href="{{$r}}/log" class="{{if eq $.Active "log"}}on{{end}}">📜 Log</a>

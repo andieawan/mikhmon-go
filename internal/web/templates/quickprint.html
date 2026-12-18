@@ -1,0 +1,43 @@
+{{define "content"}}{{$d := .Data}}{{$e := $d.Edit}}{{$r := printf "/r/%d" .Router.ID}}
+<div class="card">
+  <h3>Cetak Cepat</h3>
+  <div class="qgrid">
+  {{range $d.List}}
+    <div class="qbtn">
+      <form method="post" action="{{$r}}/quickprint/run" target="_blank">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
+        <button class="tile blue block-btn"><b>{{.Name}}</b>{{.Qty}} × {{.Profile}}{{if .QR}} · QR{{end}}</button>
+      </form>
+      <div class="row small"><a href="{{$r}}/quickprint?edit={{.ID}}">edit</a>
+        <form method="post" action="{{$r}}/quickprint/delete" class="inline" onsubmit="return confirm('Hapus preset {{.Name}}?')"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"><button class="linkbtn">hapus</button></form></div>
+    </div>
+  {{else}}<p class="muted">Belum ada preset. Buat di bawah — setelah itu cukup satu klik untuk generate & cetak.</p>{{end}}
+  </div>
+</div>
+<details class="card" {{if $e.ID}}open{{end}}><summary><b>{{if $e.ID}}Edit preset {{$e.Name}}{{else}}➕ Preset baru{{end}}</b></summary>
+<form method="post" action="{{$r}}/quickprint/save">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$e.ID}}">
+  <div class="cols"><div>
+  <label>Nama Preset <input name="name" value="{{$e.Name}}" required placeholder="mis. 10 voucher 1000"></label>
+  <label>Jumlah <input name="qty" type="number" min="1" max="2000" value="{{$e.Qty}}"></label>
+  <label>Profile <select name="profile">{{range $d.Profiles}}<option {{if eq . $e.Profile}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Server <select name="server"><option value="all">all</option>{{range $d.Servers}}<option {{if eq (index . "name") $e.Server}}selected{{end}}>{{index . "name"}}</option>{{end}}</select></label>
+  <label>Mode <select name="mode"><option value="vc" {{if eq $e.Mode "vc"}}selected{{end}}>Username = Password</option><option value="up" {{if eq $e.Mode "up"}}selected{{end}}>Username & Password</option></select></label>
+  <label>Panjang <input name="length" type="number" min="3" max="12" value="{{$e.Length}}"></label>
+  </div><div>
+  <label>Karakter <select name="charset">
+    <option value="lower" {{if eq $e.Charset "lower"}}selected{{end}}>Acak abcd</option><option value="upper" {{if eq $e.Charset "upper"}}selected{{end}}>Acak ABCD</option>
+    <option value="upplow" {{if eq $e.Charset "upplow"}}selected{{end}}>Acak aBcD</option><option value="lower1" {{if eq $e.Charset "lower1"}}selected{{end}}>Acak abcd2345</option>
+    <option value="upper1" {{if eq $e.Charset "upper1"}}selected{{end}}>Acak ABCD2345</option><option value="upplow1" {{if eq $e.Charset "upplow1"}}selected{{end}}>Acak aBcD2345</option>
+    <option value="num" {{if eq $e.Charset "num"}}selected{{end}}>Acak 1234</option></select></label>
+  <label>Prefix <input name="prefix" value="{{$e.Prefix}}" maxlength="8"></label>
+  <label>Time Limit <input name="timelimit" value="{{$e.TimeLim}}"></label>
+  <label>Data Limit <span class="row"><input name="datalimit" type="number" min="0" value="{{$e.DataLim}}"><select name="unit"><option {{if eq $e.Unit "MB"}}selected{{end}}>MB</option><option {{if eq $e.Unit "GB"}}selected{{end}}>GB</option></select></span></label>
+  <label>Comment <input name="comment" value="{{$e.Comment}}" maxlength="30"></label>
+  <label>Template Cetak <select name="tpl"><option value="">(default)</option>{{range $d.Templates}}<option {{if eq . $e.Template}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <label>Mesin <select name="engine"><option value="api" {{if eq $e.Engine "api"}}selected{{end}}>API</option><option value="script" {{if eq $e.Engine "script"}}selected{{end}}>Script di router (ROS v7)</option></select></label>
+  <label class="chk"><input type="checkbox" name="qr" {{if $e.QR}}checked{{end}}> Cetak dengan QR</label>
+  </div></div>
+  <button class="btn primary">💾 Simpan Preset</button>
+</form></details>
+{{end}}

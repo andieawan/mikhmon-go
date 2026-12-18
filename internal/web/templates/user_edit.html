@@ -1,0 +1,26 @@
+{{define "content"}}{{$d := .Data}}{{$u := $d.U}}{{$r := printf "/r/%d" .Router.ID}}
+<div class="card narrow wide">
+<h2>Edit User {{index $u "name"}}</h2>
+<p class="muted">Profile {{index $u "profile"}} · uptime {{index $u "uptime"}} · in {{bytes (index $u "bytes-in")}} / out {{bytes (index $u "bytes-out")}}{{with index $u "_exp"}} · <b>expired {{.}}</b>{{end}}</p>
+<form method="post" action="{{$r}}/hotspot/users/edit">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{index $u ".id"}}">
+  <input type="hidden" name="orig" value="{{index $u "name"}}"><input type="hidden" name="back" value="{{$d.Back}}">
+  <div class="cols"><div>
+  <label>Server <select name="server"><option value="all">all</option>{{range $d.Servers}}<option {{if eq (index . "name") (index $u "server")}}selected{{end}}>{{index . "name"}}</option>{{end}}</select></label>
+  <label>Username <input name="name" value="{{index $u "name"}}" required></label>
+  <label>Password <input name="password" value="{{index $u "password"}}"></label>
+  <label>Profile <select name="profile">{{range $d.Profiles}}<option {{if eq . (index $u "profile")}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  </div><div>
+  <label>Time Limit <input name="timelimit" value="{{index $u "limit-uptime"}}" placeholder="kosong = tanpa batas"></label>
+  <label>Data Limit <span class="row"><input name="datalimit" type="number" min="0" step="any" value="{{$d.DL}}"><select name="unit"><option {{if eq $d.Unit "MB"}}selected{{end}}>MB</option><option {{if eq $d.Unit "GB"}}selected{{end}}>GB</option></select></span></label>
+  <label>MAC Address <input name="mac" value="{{index $u "mac-address"}}" placeholder="kosong = tidak dikunci"></label>
+  <label>Comment <input name="comment" value="{{index $u "comment"}}"></label>
+  <label class="chk"><input type="checkbox" name="disabled" {{if truthy (index $u "disabled")}}checked{{end}}> Disabled</label>
+  </div></div>
+  <p class="muted small">Comment berisi tanggal expired (mis. dec/19/2026 15:20:44) atau kode batch (vc-…/up-…). Mengosongkan comment membuat masa aktif dihitung ulang saat login berikutnya.</p>
+  <div class="row"><button class="btn primary">💾 Simpan</button>
+  <a class="btn" target="_blank" href="{{$r}}/hotspot/print?user={{index $u "name"}}">🖨️ Cetak</a>
+  <a class="btn" href="javascript:history.back()">Batal</a></div>
+</form>
+</div>
+{{end}}

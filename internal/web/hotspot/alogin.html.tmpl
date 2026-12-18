@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="id"><head><title>{{.Title}}</title>{{template "style" .}}
+<meta http-equiv="refresh" content="2; url=$(link-redirect)"></head>
+<body><div class="box">
+  <div class="hd"><h1>Berhasil masuk ✓</h1><p>{{.Title}}</p></div>
+  <div class="bd"><p style="text-align:center">Anda akan diarahkan otomatis…</p>
+    <a href="$(link-redirect)"><button class="btn" type="button">Lanjutkan</button></a>
+    <p style="text-align:center;margin-top:12px"><a href="$(link-status)" style="color:var(--c)">Lihat status &amp; sisa waktu</a></p></div>
+</div></body></html>

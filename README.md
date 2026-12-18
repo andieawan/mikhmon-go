@@ -12,11 +12,15 @@ Panel web untuk mengelola **Hotspot & PPP MikroTik** — penulisan ulang [Mikhmo
 |---|---|
 | Router | Multi-router, koneksi **API (8728) / API-SSL (8729) / REST HTTPS (ROS v7)**, tes koneksi, password router terenkripsi AES-GCM |
 | Dashboard | Resource, jam router, hotspot/PPP aktif, pendapatan hari ini & bulan ini, log hotspot, grafik traffic, auto-reload |
-| Hotspot | User list (filter profile/batch/cari), tambah, enable/disable, reset counter, hapus, hapus per batch, cetak voucher |
+| Hotspot | User list (filter profile/batch/cari/expired), tambah, **edit**, enable/disable, reset counter, hapus, hapus per batch, **hapus semua user expired**, kolom tanggal expired, cetak voucher |
+| Quick Print | Preset generate (jumlah, profile, karakter, template, QR) — **sekali klik langsung generate & cetak** |
+| Halaman login hotspot | Generator `login.html`, `status.html`, `logout.html`, `alogin.html`, `md5.js` (CHAP, tab voucher/member, daftar harga dari profile, tombol WA, login otomatis dari QR) — preview & unduh ZIP |
+| Tagihan PPPoE | Biaya & jatuh tempo per pelanggan, catat pembayaran, status lunas/telat, **isolir otomatis** (ganti profile isolir / nonaktifkan) dan **buka otomatis** saat lunas, link pengingat WhatsApp, grafik pemasukan |
 | Generate | Mode user=password / user & password, prefix, panjang, jenis karakter, time & data limit; mesin **API** atau **script di router** (cepat, ROS v7) |
 | User Profile | Harga, harga jual, validity, mode expired (remove/notice ± record), lock MAC; script on-login & scheduler expired **kompatibel ROS v6 & v7**; tombol **perbarui script semua profile lama ke v7** |
 | Template voucher | Tempel langsung **template Mikhmon (PHP)** — dikonversi otomatis; editor + preview, template default, upload logo (`$logo`), **QR code login** (`$qrcode`, `$qrimg`) |
-| Lainnya | Hotspot active/hosts/IP binding/cookies, PPP secrets/profiles/active/inactive, laporan penjualan (+CSV), log, DHCP leases, traffic monitor, scheduler, reboot/shutdown |
+| Lainnya | Hotspot active/hosts/IP binding/cookies, PPP secrets/profiles/active/inactive, laporan penjualan (+CSV, **grafik harian, 12 bulan, per profile**), log, DHCP leases, traffic monitor, scheduler, reboot/shutdown |
+| Performa | Koneksi API/REST ke router **dipakai ulang** (pool per router, sambung ulang otomatis saat putus, batas waktu baca/tulis) |
 | Keamanan | Setup admin pertama (tanpa password default), password PBKDF2, proteksi CSRF, batas percobaan login |
 
 ## Kenapa perlu untuk RouterOS v7?

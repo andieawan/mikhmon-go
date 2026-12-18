@@ -9,6 +9,13 @@
   <label>Address Pool <select name="pool"><option value="none">none</option>{{range $d.Pools}}<option {{if eq (index . "name") (index $i "address-pool")}}selected{{end}}>{{index . "name"}}</option>{{end}}</select></label>
   <label>Shared Users <input name="shared" value="{{index $i "shared-users"}}"></label>
   <label>Rate Limit [up/down] <input name="ratelimit" value="{{index $i "rate-limit"}}" placeholder="mis. 1M/2M"></label>
+  <div class="cols2">
+  <label>Idle Timeout <input name="idle-timeout" value="{{index $i "idle-timeout"}}" placeholder="none / 5m"></label>
+  <label>Keepalive Timeout <input name="keepalive-timeout" value="{{index $i "keepalive-timeout"}}" placeholder="2m"></label>
+  <label>Status Autorefresh <input name="status-autorefresh" value="{{index $i "status-autorefresh"}}" placeholder="1m"></label>
+  <label>Add MAC Cookie <select name="add-mac-cookie"><option value="yes" {{if eq (index $i "add-mac-cookie") "true" "yes"}}selected{{end}}>yes</option><option value="no" {{if eq (index $i "add-mac-cookie") "false" "no"}}selected{{end}}>no</option></select></label>
+  <label>MAC Cookie Timeout <input name="mac-cookie-timeout" value="{{index $i "mac-cookie-timeout"}}" placeholder="3d"></label>
+  </div>
   <label>Parent Queue <select name="parent"><option value="none">none</option>{{range $d.Queues}}<option {{if eq (index . "name") (index $i "parent-queue")}}selected{{end}}>{{index . "name"}}</option>{{end}}</select></label>
   </div><div>
   <label>Mode Expired <select name="expmode">

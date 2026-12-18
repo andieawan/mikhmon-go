@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="id"><head><title>Status - {{.Title}}</title>{{template "style" .}}
+$(if refresh-timeout)<meta http-equiv="refresh" content="$(refresh-timeout-secs)">$(endif)</head>
+<body><div class="box">
+  <div class="hd"><h1>{{.Title}}</h1><p>Selamat datang, $(username)</p></div>
+  <div class="bd">
+    <table class="st">
+      <tr><td>IP</td><td>$(ip)</td></tr>
+      <tr><td>MAC</td><td>$(mac)</td></tr>
+      <tr><td>Lama terhubung</td><td>$(uptime)</td></tr>
+      $(if session-time-left)<tr><td>Sisa waktu</td><td>$(session-time-left)</td></tr>$(endif)
+      $(if remain-bytes-total)<tr><td>Sisa kuota</td><td>$(remain-bytes-total-nice)</td></tr>$(endif)
+      <tr><td>Download / Upload</td><td>$(bytes-out-nice) / $(bytes-in-nice)</td></tr>
+    </table>
+    $(if login-by-mac)$(else)
+    <form action="$(link-logout)" name="logout" method="post" style="margin-top:16px">
+      <input type="hidden" name="erase-cookie" value="on"><button class="btn">Keluar</button></form>
+    $(endif)
+    {{with .Announce}}<div class="info">{{.}}</div>{{end}}
+  </div>
+  <div class="ft">{{with .WA}}Bantuan: <a href="https://wa.me/{{.}}">WhatsApp</a><br>{{end}}$(identity)</div>
+</div></body></html>

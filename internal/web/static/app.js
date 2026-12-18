@@ -43,3 +43,18 @@ document.addEventListener('DOMContentLoaded',()=>{
     const wdw=window.open('','preview');if(!r.ok){wdw.document.body.innerText='Galat: '+html;return}
     wdw.document.open();wdw.document.write(html);wdw.document.close()}}
 });
+// grafik batang sederhana tanpa library
+function shortMoney(v){if(v>=1e6)return (v/1e6).toFixed(v>=1e7?0:1)+'jt';if(v>=1e3)return (v/1e3).toFixed(0)+'rb';return String(Math.round(v))}
+function barChart(cv,labels,values,cur){
+  const dpr=devicePixelRatio||1,W=cv.width=cv.clientWidth*dpr,H=cv.height=cv.clientHeight*dpr,ctx=cv.getContext('2d');
+  const padL=44*dpr,padB=22*dpr,padT=10*dpr,max=Math.max(1,...values),n=values.length||1,bw=(W-padL)/n;
+  ctx.font=(10*dpr)+'px sans-serif';ctx.fillStyle='#9aa3b2';ctx.strokeStyle='#434b59';
+  for(let g=0;g<=4;g++){const y=padT+(H-padT-padB)*g/4;ctx.beginPath();ctx.moveTo(padL,y);ctx.lineTo(W,y);ctx.stroke();ctx.fillText(shortMoney(max*(1-g/4)),2,y+3*dpr)}
+  const step=Math.ceil(n/16);
+  values.forEach((v,i)=>{const h=(H-padT-padB)*v/max,x=padL+i*bw+bw*.15;ctx.fillStyle=v?'#3c9ee5':'#3a414d';ctx.fillRect(x,H-padB-h,bw*.7,Math.max(h,v?2:1));
+    if(i%step===0){ctx.fillStyle='#9aa3b2';let l=String(labels[i]);if(l.length>8)l=l.slice(0,8);ctx.fillText(l,x,H-6*dpr)}});
+  cv.title=labels.map((l,i)=>l+': '+(cur||'')+' '+Math.round(values[i]).toLocaleString('id-ID')).join('\n')}
+document.addEventListener('DOMContentLoaded',()=>{
+  const ch=document.getElementById('charts');if(!ch)return;const data=JSON.parse(ch.dataset.charts);
+  const draw=()=>document.querySelectorAll('canvas.bar').forEach(cv=>{const d=data[cv.dataset.key];if(d)barChart(cv,d.labels||[],d.values||[],data.currency)});
+  draw();addEventListener('resize',draw)});
