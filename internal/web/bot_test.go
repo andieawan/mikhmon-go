@@ -253,3 +253,44 @@ func TestDeferLimitIsolate(t *testing.T) {
 		t.Fatalf("isolir tidak dibuka setelah semua lunas: %+v %v", res, fake.tables["/ppp/secret"][0])
 	}
 }
+
+// Tertunda lalu hanya bayar 1 bulan -> bulan berjalan otomatis tertunda lagi (selama dalam batas).
+func TestPartialPayRollsOver(t *testing.T) {
+	fake := newFake() // jam router 2026-12-18
+	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}}
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp"})
+	cu := &store.Customer{RouterID: 1, Secret: "budi", Fee: 100000, DueDay: 10, Active: true}
+	st.SaveCustomer(cu)
+	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000"})
+	st.AddDeferral(1, "budi", "2026-11", "")
+	app, _ := New(st)
+	app.SetMessenger(&fakeWA{})
+	got := app.handleBot("62899000", "bayar budi")
+	if !strings.Contains(got, "November 2026 sebesar Rp 100.000") || !strings.Contains(got, "Desember 2026 otomatis ditunda lagi, ditagih Rp 200.000 di Januari 2027") {
+		t.Fatalf("bayar sebagian: %q", got)
+	}
+	now := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	if s, _ := billStatus(cu, st.PaidPeriods(1)["budi"], st.Deferrals(1)["budi"], now, 3); s != "ditunda" {
+		t.Fatalf("Desember harus ditunda, dapat %s", s)
+	}
+	// di batas: Okt & Nov ditunda, bayar 1 -> Des masih boleh ditunda (tunggakan 2 = batas)
+	st2, _ := store.Open(t.TempDir())
+	st2.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp"})
+	st2.SaveCustomer(&store.Customer{RouterID: 1, Secret: "budi", Fee: 100000, DueDay: 10, Active: true})
+	st2.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000"})
+	st2.AddDeferral(1, "budi", "2026-09", "")
+	st2.AddDeferral(1, "budi", "2026-10", "")
+	st2.AddDeferral(1, "budi", "2026-11", "")
+	app2, _ := New(st2)
+	app2.SetMessenger(&fakeWA{})
+	got = app2.handleBot("62899000", "bayar budi") // bayar Sep; sisa Okt+Nov = 2 -> Des tidak boleh ditunda lagi
+	if strings.Contains(got, "otomatis ditunda") {
+		t.Fatalf("melewati batas tunda: %q", got)
+	}
+}

@@ -421,8 +421,10 @@ func (s *Server) billingCustomerDelete(w http.ResponseWriter, r *http.Request, r
 type payResult struct {
 	Paid, Skipped []string // periode "2026-12"
 	Total         float64
-	Restored      bool  // isolir dibuka
-	RestoreErr    error // gagal membuka isolir
+	Restored      bool   // isolir dibuka
+	RestoreErr    error  // gagal membuka isolir
+	AutoDeferred  string // bulan berjalan otomatis ditunda karena hanya membayar sebagian tunggakan
+	NextBill      float64
 }
 
 func addMonths(period string, n int) string {
@@ -466,7 +468,12 @@ func firstUnpaid(paid map[string]bool, from string) string {
 func (s *Server) recordPayments(rt *store.Router, c ros.Client, cu *store.Customer, from string, months int, perMonth float64, note string) (payResult, error) {
 	var res payResult
 	paid := s.st.PaidPeriods(rt.ID)[cu.Secret]
-	if months > 1 {
+	now := time.Now()
+	if c != nil {
+		now = s.rnow(rt, c)
+	}
+	before, _ := arrears(cu, paid, s.st.Deferrals(rt.ID)[cu.Secret], now)
+	if months > 1 && len(before) == 0 {
 		note = strings.TrimSpace(note + fmt.Sprintf(" (bayar di muka %d bulan)", months))
 	}
 	for i := 0; i < months; i++ {
@@ -483,6 +490,20 @@ func (s *Server) recordPayments(rt *store.Router, c ros.Client, cu *store.Custom
 	}
 	if len(res.Paid) == 0 {
 		return res, nil
+	}
+	// Pelanggan yang punya tunggakan tunda tapi hanya membayar sebagian (mis. 1 dari 2 bulan):
+	// bulan berjalan otomatis ditunda lagi, selama total tunggakan masih dalam batas tunda.
+	if cur := now.Format("2006-01"); len(before) > 0 {
+		allPaid, def := s.st.PaidPeriods(rt.ID)[cu.Secret], s.st.Deferrals(rt.ID)[cu.Secret]
+		if !allPaid[cur] && !def[cur] {
+			after, _ := arrears(cu, allPaid, def, now)
+			if len(after)+1 <= s.st.BillingConfig(rt.ID).MaxDefer {
+				if s.st.AddDeferral(rt.ID, cu.Secret, cur, "otomatis: bayar sebagian tunggakan") == nil {
+					res.AutoDeferred = cur
+					res.NextBill = cu.Fee * float64(len(after)+2)
+				}
+			}
+		}
 	}
 	if cfg := s.st.BillingConfig(rt.ID); cfg.ReceiptAuto && cu.Phone != "" && s.wa != nil && s.wa.Connected() {
 		pt, _ := time.Parse("2006-01", res.Paid[0])
@@ -539,6 +560,10 @@ func (s *Server) billingPay(w http.ResponseWriter, r *http.Request, rt *store.Ro
 	}
 	if len(res.Skipped) > 0 {
 		msg += fmt.Sprintf(" Dilewati karena sudah lunas: %s.", strings.Join(res.Skipped, ", "))
+	}
+	if res.AutoDeferred != "" {
+		msg += fmt.Sprintf(" Masih ada sisa tunggakan, jadi %s otomatis ditunda lagi (ditagih %s di %s).",
+			periodName(res.AutoDeferred), fmtMoney(rt.Currency, res.NextBill), periodName(addMonths(res.AutoDeferred, 1)))
 	}
 	if res.Restored {
 		msg += " Isolir dibuka."

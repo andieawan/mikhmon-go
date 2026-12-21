@@ -407,7 +407,9 @@ func (s *Server) botAdminCmd(cfg store.BotConfig, from string, rt *store.Router,
 		}
 		cur := s.rnow(rt, c).Format("2006-01")
 		start := cur
-		if explicitMonths {
+		if am, _ := arrears(cu, s.st.PaidPeriods(rt.ID)[cu.Secret], s.st.Deferrals(rt.ID)[cu.Secret], s.rnow(rt, c)); len(am) > 0 {
+			start = am[0] // ada tunggakan tunda: bayar yang paling lama dulu
+		} else if explicitMonths {
 			start = firstUnpaid(s.st.PaidPeriods(rt.ID)[cu.Secret], cur) // bayar di muka: lanjut dari bulan pertama yang belum lunas
 		} else if s.st.PaidPeriods(rt.ID)[cu.Secret][cur] {
 			return fmt.Sprintf("%s sudah tercatat lunas untuk periode ini. Untuk bayar di muka: *bayar %s 1bln*", cu.Secret, cu.Secret)
@@ -420,6 +422,10 @@ func (s *Server) botAdminCmd(cfg store.BotConfig, from string, rt *store.Router,
 			return fmt.Sprintf("%s sudah tercatat lunas untuk periode ini.", cu.Secret)
 		}
 		msg := fmt.Sprintf("✅ Pembayaran *%s* untuk %s sebesar %s tercatat.", cu.Secret, periodRange(res.Paid), fmtMoney(rt.Currency, res.Total))
+		if res.AutoDeferred != "" {
+			msg += fmt.Sprintf(" Sisa tunggakan: %s otomatis ditunda lagi, ditagih %s di %s.",
+				periodName(res.AutoDeferred), fmtMoney(rt.Currency, res.NextBill), periodName(addMonths(res.AutoDeferred, 1)))
+		}
 		if bcfg := s.st.BillingConfig(rt.ID); bcfg.ReceiptAuto && cu.Phone != "" {
 			msg += " Tanda terima dikirim ke pelanggan."
 		}
