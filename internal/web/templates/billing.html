@@ -29,7 +29,7 @@
 <form method="post" action="{{$r}}/billing/pay" class="row">
   <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Secret}}">
   <label>Mulai periode <input type="month" name="period" value="{{$d.PayFrom}}" required></label>
-  <label>Untuk <select name="months" id="paymonths">{{range $i := seq 1 12}}<option value="{{$i}}">{{$i}} bulan</option>{{end}}</select></label>
+  <label>Untuk <select name="months" id="paymonths">{{range $i := seq 1 12}}<option value="{{$i}}" {{if eq $i $d.PayMonths}}selected{{end}}>{{$i}} bulan</option>{{end}}</select></label>
   <label>Jumlah per bulan <input type="number" name="amount" id="payamount" min="0" value="{{printf "%.0f" .Fee}}" required></label>
   <label>Catatan <input name="note" placeholder="tunai / transfer"></label>
   <button class="btn primary">{{icon "check"}}Simpan pembayaran</button> <a class="btn" href="{{$r}}/billing">Batal</a>
@@ -76,11 +76,13 @@
   <tbody>{{range $d.Rows}}<tr class="{{if .Disabled}}dis{{end}}">
     <td><b>{{.Name}}</b>{{with .Comment}}<br><span class="muted small">{{.}}</span>{{end}}</td><td>{{.Profile}}</td><td><span class="badge {{if .Online}}b-lunas{{else}}b-nonaktif{{end}}">{{if .Online}}online{{else}}offline{{end}}</span></td>
     {{if .Cust}}
-    <td class="num">{{money $cur .Cust.Fee}}</td><td>{{.Due}}</td>
-    <td><span class="badge b-{{.Status}}">{{if eq .Status "lunas"}}Lunas{{else if eq .Status "belum"}}Belum bayar{{else if eq .Status "telat"}}Telat{{else if eq .Status "lewat"}}Lewat toleransi{{else if eq .Status "isolir"}}Diisolir{{else}}Nonaktif{{end}}</span></td>
+    <td class="num">{{money $cur .Bill}}{{with .Arrears}}<br><span class="muted small" title="Tagihan bulan yang ditunda">+ tunggakan {{.}}</span>{{end}}</td><td>{{.Due}}</td>
+    <td><span class="badge b-{{.Status}}">{{if eq .Status "lunas"}}Lunas{{else if eq .Status "ditunda"}}Ditunda{{else if eq .Status "belum"}}Belum bayar{{else if eq .Status "telat"}}Telat{{else if eq .Status "lewat"}}Lewat toleransi{{else if eq .Status "isolir"}}Diisolir{{else}}Nonaktif{{end}}</span></td>
     <td>{{.LastPaid}}{{with .PaidUntil}}<br><span class="badge b-lunas" title="Sudah dibayar di muka">lunas s/d {{.}}</span>{{end}}</td>
     <td class="nowrap"><a class="btn sm primary" href="{{$r}}/billing?pay={{.Name}}">Bayar</a>
       {{if .WA}}{{if eq $d.WA.State "connected"}}<form method="post" action="{{$r}}/billing/wa" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm">Kirim WA</button></form>{{else}}<a class="btn sm" target="_blank" href="{{.WA}}">WA</a>{{end}}{{end}}
+      {{if .Deferred}}<form method="post" action="{{$r}}/billing/defer" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><input type="hidden" name="undo" value="1"><button class="btn sm" title="Batalkan penundaan bulan ini">Batal tunda</button></form>
+      {{else if and (ne .Status "lunas") (ne .Status "nonaktif") (not .Arrears)}}<form method="post" action="{{$r}}/billing/defer" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm" title="Pelanggan bayar bulan ini bersama bulan depan" onclick="return confirm('Tunda tagihan {{.Name}} bulan ini? Akan ditagihkan dobel bulan depan.')">Tunda</button></form>{{end}}
       <a class="btn sm" href="{{$r}}/billing?history={{.Name}}">Riwayat</a>
       <a class="btn sm" href="{{$r}}/billing?edit={{.Name}}">Atur</a>
       {{if or $d.Cfg.AutoIsolate .Cust.Isolated}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}">

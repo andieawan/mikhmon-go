@@ -29,12 +29,44 @@ func dueDate(now time.Time, day int) time.Time {
 	return time.Date(now.Year(), now.Month(), day, 0, 0, 0, 0, now.Location())
 }
 
-// billStatus: lunas | isolir | lewat (harus diisolir) | telat | belum
-func billStatus(c *store.Customer, paid map[string]bool, now time.Time, grace int) (string, time.Time) {
+func mapNames(ps []string) []string {
+	out := make([]string, len(ps))
+	for i, p := range ps {
+		out[i] = periodName(p)
+	}
+	return out
+}
+
+// arrears: tunggakan dari bulan-bulan yang ditunda dan belum dibayar (sebelum bulan `now`).
+func arrears(c *store.Customer, paid, def map[string]bool, now time.Time) (months []string, amount float64) {
+	cur := now.Format("2006-01")
+	for p := range def {
+		if p < cur && !paid[p] {
+			months = append(months, p)
+			amount += c.Fee
+		}
+	}
+	sort.Strings(months)
+	return
+}
+
+// billFor: salinan pelanggan dengan nominal tagihan bulan ini (biaya bulanan + tunggakan yang ditunda).
+func billFor(c *store.Customer, paid, def map[string]bool, now time.Time) *store.Customer {
+	_, extra := arrears(c, paid, def, now)
+	cp := *c
+	cp.Fee += extra
+	return &cp
+}
+
+// billStatus: lunas | ditunda | isolir | lewat (harus diisolir) | telat | belum
+// def = periode yang ditunda pelanggan (dibayar bersama bulan berikutnya).
+func billStatus(c *store.Customer, paid, def map[string]bool, now time.Time, grace int) (string, time.Time) {
 	due := dueDate(now, c.DueDay)
 	switch {
 	case paid[now.Format("2006-01")]:
 		return "lunas", due
+	case def[now.Format("2006-01")]:
+		return "ditunda", due
 	case c.Isolated:
 		return "isolir", due
 	case !now.Before(due.AddDate(0, 0, grace+1)):
@@ -107,11 +139,12 @@ func (s *Server) checkBilling(rt *store.Router, c ros.Client) (isolated, restore
 	cfg := s.st.BillingConfig(rt.ID)
 	now := s.rnow(rt, c)
 	paid := s.st.PaidPeriods(rt.ID)
+	def := s.st.Deferrals(rt.ID)
 	for _, cu := range s.st.Customers(rt.ID) {
 		if !cu.Active {
 			continue
 		}
-		st, _ := billStatus(cu, paid[cu.Secret], now, cfg.Grace)
+		st, _ := billStatus(cu, paid[cu.Secret], def[cu.Secret], now, cfg.Grace)
 		switch {
 		case st == "lewat" && cfg.AutoIsolate:
 			if err := s.isolate(c, cfg, cu); err != nil {
@@ -167,6 +200,9 @@ type billRow struct {
 	Due                             string
 	LastPaid                        string
 	PaidUntil                       string
+	Bill                            float64 // tagihan bulan ini (biaya + tunggakan yang ditunda)
+	Arrears                         string  // bulan yang ditunda & belum dibayar, mis. "November 2026"
+	Deferred                        bool    // bulan ini ditunda
 	WA                              string
 }
 
@@ -199,6 +235,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	cfg := s.st.BillingConfig(rt.ID)
 	custs := s.st.Customers(rt.ID)
 	paid := s.st.PaidPeriods(rt.ID)
+	def := s.st.Deferrals(rt.ID)
 	now := s.rnow(rt, c)
 	period := now.Format("2006-01")
 	monthName := monthID[now.Month()-1] + " " + strconv.Itoa(now.Year())
@@ -210,7 +247,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			Online: online[sc["name"]], Disabled: sc["disabled"] == "true" || sc["disabled"] == "yes"}
 		if cu := custs[sc["name"]]; cu != nil {
 			row.Cust = cu
-			st, due := billStatus(cu, paid[cu.Secret], now, cfg.Grace)
+			st, due := billStatus(cu, paid[cu.Secret], def[cu.Secret], now, cfg.Grace)
 			row.Due = due.Format("02/01")
 			if !cu.Active {
 				st = "nonaktif"
@@ -228,11 +265,16 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			if until := firstUnpaid(paid[cu.Secret], period); until > addMonths(period, 1) {
 				row.PaidUntil = periodName(addMonths(until, -1)) // dibayar di muka sampai bulan ini
 			}
-			if cu.Active {
-				expect += cu.Fee
+			am, extra := arrears(cu, paid[cu.Secret], def[cu.Secret], now)
+			row.Bill, row.Arrears, row.Deferred = cu.Fee+extra, periodRange(am), st == "ditunda"
+			if len(am) > 1 {
+				row.Arrears = strings.Join(mapNames(am), ", ")
 			}
-			if st != "lunas" && st != "nonaktif" {
-				row.WA = waLink(cu.Phone, cfg.WATemplate, sc["name"], monthName, fmtMoney(rt.Currency, cu.Fee), due.Format("02/01/2006"))
+			if cu.Active && st != "ditunda" {
+				expect += row.Bill
+			}
+			if st != "lunas" && st != "nonaktif" && st != "ditunda" {
+				row.WA = waLink(cu.Phone, cfg.WATemplate, sc["name"], monthName, fmtMoney(rt.Currency, row.Bill), due.Format("02/01/2006"))
 			}
 		}
 		rows = append(rows, row)
@@ -279,6 +321,16 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	if n := q.Get("pay"); n != "" && custs[n] != nil {
 		data["Pay"] = custs[n]
 		data["PayFrom"] = firstUnpaid(paid[n], period)
+		// default jumlah bulan: tunggakan yang ditunda + bulan ini (mis. bayar dobel setelah menunda)
+		pm := 1
+		if cu := custs[n]; cu != nil {
+			am, _ := arrears(cu, paid[n], def[n], now)
+			pm = len(am)
+			if !paid[n][period] {
+				pm++
+			}
+		}
+		data["PayMonths"] = max(pm, 1)
 	}
 	if n := q.Get("history"); n != "" {
 		data["HistName"] = n
@@ -494,6 +546,31 @@ func (s *Server) billingPay(w http.ResponseWriter, r *http.Request, rt *store.Ro
 		msg += " Tanda terima dikirim via WhatsApp."
 	}
 	s.flash(r, msg)
+	redirect(w, r, rpath(rt, "/billing"))
+}
+
+// billingDefer: pelanggan minta menunda pembayaran bulan ini (dibayar bersama bulan depan).
+func (s *Server) billingDefer(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	name := r.FormValue("secret")
+	cu := s.st.Customers(rt.ID)[name]
+	period := s.rnow(rt, c).Format("2006-01")
+	if cu == nil {
+		s.flash(r, "Pelanggan belum diatur.")
+		redirect(w, r, rpath(rt, "/billing"))
+		return
+	}
+	if r.FormValue("undo") == "1" {
+		s.st.DeleteDeferral(rt.ID, name, period)
+		s.flash(r, "Penundaan "+name+" untuk "+periodName(period)+" dibatalkan.")
+	} else if s.st.PaidPeriods(rt.ID)[name][period] {
+		s.flash(r, name+" sudah lunas bulan ini, tidak perlu ditunda.")
+	} else if am, _ := arrears(cu, s.st.PaidPeriods(rt.ID)[name], s.st.Deferrals(rt.ID)[name], s.rnow(rt, c)); len(am) > 0 {
+		s.flash(r, name+" masih punya tunggakan yang ditunda ("+strings.Join(mapNames(am), ", ")+"); selesaikan dulu sebelum menunda lagi.")
+	} else {
+		s.st.AddDeferral(rt.ID, name, period, strings.TrimSpace(r.FormValue("note")))
+		s.flash(r, fmt.Sprintf("Tagihan %s bulan %s ditunda: tidak diingatkan/diisolir, dan ditagihkan bersama bulan %s (%s).",
+			name, periodName(period), periodName(addMonths(period, 1)), fmtMoney(rt.Currency, cu.Fee*2)))
+	}
 	redirect(w, r, rpath(rt, "/billing"))
 }
 

@@ -220,3 +220,44 @@ func (s *Store) WALogs(routerID int64, limit int) []WALog {
 	}
 	return out
 }
+
+// ---------- penundaan pembayaran ----------
+// Pelanggan boleh menunda tagihan satu bulan (dibayar bersama bulan berikutnya). Bulan yang ditunda
+// tidak dianggap telat (tidak diingatkan/diisolir), lalu nominalnya ditambahkan ke tagihan bulan berikutnya.
+
+const deferSchema = `
+CREATE TABLE IF NOT EXISTS billing_deferrals (
+  router_id INTEGER NOT NULL, secret TEXT NOT NULL, period TEXT NOT NULL, note TEXT NOT NULL DEFAULT '',
+  created TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY(router_id, secret, period)
+);`
+
+func (s *Store) AddDeferral(routerID int64, secret, period, note string) error {
+	_, err := s.db.Exec(`INSERT OR REPLACE INTO billing_deferrals(router_id,secret,period,note) VALUES(?,?,?,?)`, routerID, secret, period, note)
+	return err
+}
+
+func (s *Store) DeleteDeferral(routerID int64, secret, period string) error {
+	_, err := s.db.Exec(`DELETE FROM billing_deferrals WHERE router_id=? AND secret=? AND period=?`, routerID, secret, period)
+	return err
+}
+
+// Deferrals: secret -> periode yang ditunda.
+func (s *Store) Deferrals(routerID int64) map[string]map[string]bool {
+	out := map[string]map[string]bool{}
+	rows, err := s.db.Query(`SELECT secret, period FROM billing_deferrals WHERE router_id=?`, routerID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var sc, p string
+		if rows.Scan(&sc, &p) == nil {
+			if out[sc] == nil {
+				out[sc] = map[string]bool{}
+			}
+			out[sc][p] = true
+		}
+	}
+	return out
+}

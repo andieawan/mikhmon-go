@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"mikhmon-go/internal/store"
 )
@@ -127,5 +128,84 @@ func TestBotPrepay(t *testing.T) {
 		if got := app.handleBot("62899000", s[0]); !strings.Contains(got, s[1]) {
 			t.Fatalf("%q -> %q", s[0], got)
 		}
+	}
+}
+
+// Pelanggan menunda bulan ini, lalu bayar dobel bulan depan.
+func TestDeferPayment(t *testing.T) {
+	fake := newFake() // jam router 2026-12-18
+	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}}
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp"})
+	cu := &store.Customer{RouterID: 1, Secret: "budi", Fee: 100000, DueDay: 10, Phone: "0812111", Active: true}
+	st.SaveCustomer(cu)
+	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000", Customers: true})
+	app, _ := New(st)
+	app.SetMessenger(&fakeWA{})
+	check := func(from, msg, want string) {
+		t.Helper()
+		if got := app.handleBot(from, msg); !strings.Contains(got, want) {
+			t.Fatalf("%q -> %q, mau %q", msg, got, want)
+		}
+	}
+	check("62899000", "tunda budi", "Januari 2027 ditagih Rp 200.000")
+	check("62812111", "tagihan", "*ditunda*")
+	check("62899000", "tagihan", "Ditunda ke bulan depan: budi")
+	// bulan ini ditunda: tidak lewat/isolir, tidak diingatkan
+	now := time.Date(2026, 12, 25, 10, 0, 0, 0, time.UTC)
+	paid, def := st.PaidPeriods(1)["budi"], st.Deferrals(1)["budi"]
+	if s, _ := billStatus(cu, paid, def, now, 3); s != "ditunda" {
+		t.Fatalf("status bulan ditunda: %s", s)
+	}
+	// bulan depan: tagihan dobel
+	jan := time.Date(2027, 1, 5, 10, 0, 0, 0, time.UTC)
+	if b := billFor(cu, paid, def, jan); b.Fee != 200000 {
+		t.Fatalf("tagihan Januari: %v", b.Fee)
+	}
+	if s, _ := billStatus(cu, paid, def, jan.AddDate(0, 0, 10), 3); s != "lewat" {
+		t.Fatalf("Januari belum bayar harus lewat: %s", s)
+	}
+	// bayar 2 bulan (Des + Jan) -> tunggakan hilang
+	app.st.AddPayment(1, store.Payment{Secret: "budi", Period: "2026-12", Amount: 100000})
+	app.st.AddPayment(1, store.Payment{Secret: "budi", Period: "2027-01", Amount: 100000})
+	paid = st.PaidPeriods(1)["budi"]
+	if b := billFor(cu, paid, def, jan); b.Fee != 100000 {
+		t.Fatalf("tunggakan tidak hilang setelah dibayar: %v", b.Fee)
+	}
+	if s, _ := billStatus(cu, paid, def, jan, 3); s != "lunas" {
+		t.Fatalf("status setelah bayar dobel: %s", s)
+	}
+}
+
+func TestDeferWeb(t *testing.T) {
+	fake := newFake()
+	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}}
+	cl, base, csrf, done := setupApp(t, fake)
+	defer done()
+	post := func(p string, v url.Values) string {
+		v.Set("csrf", csrf)
+		resp, _ := cl.PostForm(base+p, v)
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	post("/r/1/billing/customer", url.Values{"secret": {"budi"}, "fee": {"100000"}, "due_day": {"10"}, "active": {"on"}})
+	if p := post("/r/1/billing/defer", url.Values{"secret": {"budi"}}); !strings.Contains(p, "ditunda") {
+		t.Fatalf("tunda: %s", p)
+	}
+	resp, _ := cl.Get(base + "/r/1/billing?semua=1")
+	b, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(b), ">Ditunda<") || !strings.Contains(string(b), "Batal tunda") {
+		t.Fatal("status Ditunda tidak tampil")
+	}
+	post("/r/1/billing/defer", url.Values{"secret": {"budi"}, "undo": {"1"}})
+	resp, _ = cl.Get(base + "/r/1/billing?semua=1")
+	b, _ = io.ReadAll(resp.Body)
+	if strings.Contains(string(b), ">Ditunda<") {
+		t.Fatal("batal tunda tidak jalan")
 	}
 }

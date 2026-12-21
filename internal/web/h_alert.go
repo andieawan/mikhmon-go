@@ -485,16 +485,17 @@ func (s *Server) dailySummary(rt *store.Router, c ros.Client, now time.Time) (st
 	if cust := s.st.Customers(rt.ID); len(cust) > 0 {
 		cfg := s.st.BillingConfig(rt.ID)
 		paid := s.st.PaidPeriods(rt.ID)
+		def := s.st.Deferrals(rt.ID)
 		unpaid, late := 0, 0
 		for _, cu := range cust {
 			if !cu.Active {
 				continue
 			}
-			switch stt, _ := billStatus(cu, paid[cu.Secret], now, cfg.Grace); stt {
+			switch stt, _ := billStatus(cu, paid[cu.Secret], def[cu.Secret], now, cfg.Grace); stt {
 			case "lewat":
 				late++
 				unpaid++
-			case "lunas":
+			case "lunas", "ditunda":
 			default:
 				unpaid++
 			}

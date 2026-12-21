@@ -32,6 +32,7 @@ const botAdminMenu = `🤖 *Mikhmon-Go — perintah admin*
 • *penjualan* — pendapatan voucher
 • *tagihan* — pelanggan belum bayar
 • *bayar <nama> [nominal] [4bln]* — catat pembayaran (bisa di muka)
+• *tunda <nama>* — tunda tagihan bulan ini ke bulan depan
 • *kick <nama>* — putuskan sesi hotspot/PPPoE
 • *reboot* — restart router (perlu konfirmasi)
 • *router* / *pakai <nama router>* — pilih router`
@@ -124,13 +125,23 @@ func (s *Server) botCust(rt *store.Router, cu *store.Customer, cmd string) strin
 			rel()
 		}
 		paid := s.st.PaidPeriods(rt.ID)[cu.Secret]
-		st, _ := billStatus(cu, paid, now, cfg.Grace)
+		def := s.st.Deferrals(rt.ID)[cu.Secret]
+		st, _ := billStatus(cu, paid, def, now, cfg.Grace)
 		due := dueDate(now, cu.DueDay)
 		bulan := monthID[now.Month()-1] + " " + strconv.Itoa(now.Year())
 		if st == "lunas" {
 			return fmt.Sprintf("Halo %s, tagihan internet bulan %s sudah *LUNAS*. Terima kasih 🙏", custName(cu), bulan)
 		}
-		msg := fmt.Sprintf("Halo %s, tagihan internet bulan %s sebesar *%s*, jatuh tempo %s.", custName(cu), bulan, fmtMoney(rt.Currency, cu.Fee), due.Format("02/01/2006"))
+		if st == "ditunda" {
+			nx := now.AddDate(0, 1, 0)
+			return fmt.Sprintf("Halo %s, tagihan bulan %s *ditunda* sesuai permintaan dan akan ditagihkan bersama bulan %s sebesar *%s*.",
+				custName(cu), bulan, monthID[nx.Month()-1]+" "+strconv.Itoa(nx.Year()), fmtMoney(rt.Currency, cu.Fee*2))
+		}
+		bill := billFor(cu, paid, def, now)
+		msg := fmt.Sprintf("Halo %s, tagihan internet bulan %s sebesar *%s*, jatuh tempo %s.", custName(cu), bulan, fmtMoney(rt.Currency, bill.Fee), due.Format("02/01/2006"))
+		if am, _ := arrears(cu, paid, def, now); len(am) > 0 {
+			msg += " (sudah termasuk tagihan " + strings.Join(mapNames(am), ", ") + " yang ditunda)"
+		}
 		if st == "lewat" {
 			msg += " Tagihan sudah *lewat jatuh tempo*."
 		}
@@ -293,24 +304,31 @@ func (s *Server) botAdminCmd(cfg store.BotConfig, from string, rt *store.Router,
 		bc := s.st.BillingConfig(rt.ID)
 		now := s.rnow(rt, c)
 		paid := s.st.PaidPeriods(rt.ID)
-		var late, unpaid []string
+		def := s.st.Deferrals(rt.ID)
+		var late, unpaid, deferred []string
 		var sum float64
 		for _, cu := range cust {
 			if !cu.Active {
 				continue
 			}
-			switch st, _ := billStatus(cu, paid[cu.Secret], now, bc.Grace); st {
+			switch st, _ := billStatus(cu, paid[cu.Secret], def[cu.Secret], now, bc.Grace); st {
 			case "lunas":
+			case "ditunda":
+				deferred = append(deferred, cu.Secret)
 			case "lewat":
 				late = append(late, cu.Secret)
-				sum += cu.Fee
+				sum += billFor(cu, paid[cu.Secret], def[cu.Secret], now).Fee
 			default:
 				unpaid = append(unpaid, cu.Secret)
-				sum += cu.Fee
+				sum += billFor(cu, paid[cu.Secret], def[cu.Secret], now).Fee
 			}
 		}
 		if len(late)+len(unpaid) == 0 {
-			return "✅ Semua pelanggan sudah lunas bulan ini."
+			msg := "✅ Semua pelanggan sudah lunas bulan ini."
+			if len(deferred) > 0 {
+				msg += "\n• Ditunda ke bulan depan: " + names(deferred)
+			}
+			return msg
 		}
 		msg := fmt.Sprintf("🧾 *Belum bayar %s*: %d pelanggan, total %s", monthID[now.Month()-1], len(late)+len(unpaid), fmtMoney(rt.Currency, sum))
 		if len(late) > 0 {
@@ -319,7 +337,33 @@ func (s *Server) botAdminCmd(cfg store.BotConfig, from string, rt *store.Router,
 		if len(unpaid) > 0 {
 			msg += "\n• Belum jatuh tempo: " + names(unpaid)
 		}
+		if len(deferred) > 0 {
+			msg += "\n• Ditunda ke bulan depan: " + names(deferred)
+		}
 		return msg
+
+	case "tunda":
+		if len(args) == 0 {
+			return "Contoh: *tunda budi* — tagihan bulan ini dibayar bersama bulan depan. Batalkan: *tunda budi batal*"
+		}
+		cu := s.st.Customers(rt.ID)[args[0]]
+		if cu == nil {
+			return "Pelanggan *" + args[0] + "* tidak ada di menu Tagihan."
+		}
+		now := s.rnow(rt, c)
+		period := now.Format("2006-01")
+		if len(args) > 1 && strings.EqualFold(args[1], "batal") {
+			s.st.DeleteDeferral(rt.ID, cu.Secret, period)
+			return "Penundaan *" + cu.Secret + "* bulan " + periodName(period) + " dibatalkan."
+		}
+		if s.st.PaidPeriods(rt.ID)[cu.Secret][period] {
+			return cu.Secret + " sudah lunas bulan ini."
+		}
+		if am, _ := arrears(cu, s.st.PaidPeriods(rt.ID)[cu.Secret], s.st.Deferrals(rt.ID)[cu.Secret], now); len(am) > 0 {
+			return cu.Secret + " masih punya tunggakan yang ditunda (" + strings.Join(mapNames(am), ", ") + "); tidak bisa ditunda lagi."
+		}
+		s.st.AddDeferral(rt.ID, cu.Secret, period, "via WhatsApp "+from)
+		return fmt.Sprintf("⏸️ Tagihan *%s* bulan %s ditunda. Bulan %s ditagih %s.", cu.Secret, periodName(period), periodName(addMonths(period, 1)), fmtMoney(rt.Currency, cu.Fee*2))
 
 	case "bayar", "lunas":
 		if len(args) == 0 {
@@ -430,7 +474,7 @@ func (s *Server) botCheckUser(rt *store.Router, c ros.Client, name string) strin
 		}
 		if cu := s.st.Customers(rt.ID)[name]; cu != nil {
 			bc := s.st.BillingConfig(rt.ID)
-			st, _ := billStatus(cu, s.st.PaidPeriods(rt.ID)[name], s.rnow(rt, c), bc.Grace)
+			st, _ := billStatus(cu, s.st.PaidPeriods(rt.ID)[name], s.st.Deferrals(rt.ID)[name], s.rnow(rt, c), bc.Grace)
 			fmt.Fprintf(&b, "\n🧾 Tagihan %s/bulan · status: %s", fmtMoney(rt.Currency, cu.Fee), st)
 			if cu.Phone != "" {
 				fmt.Fprintf(&b, " · WA %s", cu.Phone)
