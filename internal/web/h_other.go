@@ -189,10 +189,21 @@ func monthScripts(c ros.Client, month string) ([]ros.Item, error) {
 	return list, nil
 }
 
-func (s *Server) sales(c ros.Client, month string, day string) ([]ros.Sale, error) {
+func (s *Server) sales(rt *store.Router, c ros.Client, month string, day string) ([]ros.Sale, error) {
 	list, err := monthScripts(c, month)
 	if err != nil {
 		return nil, err
+	}
+	// catatan yang sudah diarsipkan dari router ikut ditampilkan (ID "arc:<n>")
+	seen := map[string]bool{}
+	for _, it := range list {
+		seen[it["name"]] = true
+	}
+	for _, a := range s.st.ArchivedMonth(rt.ID, month) {
+		if seen[a.Name] {
+			continue // masih ada di router (penghapusan sempat gagal): jangan dobel
+		}
+		list = append(list, ros.Item{".id": "arc:" + strconv.FormatInt(a.ID, 10), "name": a.Name, "comment": "mikhmon", "source": a.Source})
 	}
 	var out []ros.Sale
 	for _, it := range list {
@@ -237,8 +248,12 @@ func (s *Server) monthTotals(rt *store.Router, c ros.Client, owners []string, cu
 		if err != nil {
 			return nil, err
 		}
-		sums := map[string]float64{}
+		sums, _ := s.st.ArchiveTotals(rt.ID) // catatan yang sudah dipindah dari router
+		inArchive := s.st.ArchivedNames(rt.ID)
 		for _, it := range all {
+			if inArchive[it["name"]] {
+				continue // sudah terhitung di arsip
+			}
 			if sl, ok := ros.ParseSale("", it["name"]); ok {
 				o := it["owner"]
 				if !reOwner.MatchString(o) && !sl.When.IsZero() {
@@ -259,7 +274,7 @@ func (s *Server) monthTotals(rt *store.Router, c ros.Client, owners []string, cu
 		}
 	}
 	if currentList == nil {
-		l, err := s.sales(c, current, "")
+		l, err := s.sales(rt, c, current, "")
 		if err != nil {
 			return nil, err
 		}
@@ -289,7 +304,7 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 	month := s.reportMonth(r, rt, c)
 	day := r.URL.Query().Get("day")
 	// hanya bulan terpilih yang diambil penuh (filter owner di router, bukan seluruh riwayat)
-	list, err := s.sales(c, month, day)
+	list, err := s.sales(rt, c, month, day)
 	if err != nil {
 		s.errorPage(w, r, rt, err)
 		return
@@ -346,14 +361,15 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 	}
 	charts, _ := json.Marshal(map[string]any{"daily": daily, "monthly": monthly, "profile": prof, "currency": rt.Currency})
 	s.render(w, r, "report", &Page{Title: "Laporan Penjualan", Router: rt, Active: "report", Data: map[string]any{
-		"Sales": list, "Total": total, "Month": month, "Months": months, "Day": day, "ByProfile": byProfile,
-		"Charts": string(charts),
+		"Sales": list, "Total": total, "Month": month, "Months": s.withArchiveMonths(rt, months), "Day": day, "ByProfile": byProfile,
+		"Archive": s.archiveInfo(rt),
+		"Charts":  string(charts),
 	}})
 }
 
 func (s *Server) reportCSV(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	month := s.reportMonth(r, rt, c)
-	list, err := s.sales(c, month, r.URL.Query().Get("day"))
+	list, err := s.sales(rt, c, month, r.URL.Query().Get("day"))
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
@@ -371,7 +387,21 @@ func (s *Server) reportCSV(w http.ResponseWriter, r *http.Request, rt *store.Rou
 
 func (s *Server) reportRemove(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	s.st.DeleteSettingsPrefix(fmt.Sprintf("salesum2:%d:", rt.ID)) // total bulanan dihitung ulang
-	if err := c.Remove("/system/script", r.Form["id"]...); err != nil {
+	var onRouter []string
+	var archived []int64
+	for _, id := range r.Form["id"] {
+		if n, ok := strings.CutPrefix(id, "arc:"); ok {
+			if v, err := strconv.ParseInt(n, 10, 64); err == nil {
+				archived = append(archived, v)
+			}
+		} else {
+			onRouter = append(onRouter, id)
+		}
+	}
+	if err := s.st.DeleteArchived(rt.ID, archived); err != nil {
+		s.flash(r, "Gagal: "+err.Error())
+	}
+	if err := removeScripts(c, onRouter); err != nil {
 		s.flash(r, "Gagal: "+err.Error())
 	}
 	redirect(w, r, rpath(rt, "/report?month="+r.FormValue("month")))

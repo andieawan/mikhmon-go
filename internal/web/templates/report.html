@@ -24,4 +24,20 @@
   <tbody>{{range $d.Sales}}<tr><td class="noprint"><input type="checkbox" name="id" value="{{.ID}}"></td><td>{{.Date}}</td><td>{{.Time}}</td><td>{{.User}}</td><td>{{.Profile}}</td><td>{{.Validity}}</td><td>{{.IP}}</td><td>{{.MAC}}</td><td class="num">{{money "" .Price}}</td><td>{{.Comment}}</td></tr>
   {{else}}<tr><td colspan="10" class="empty">Belum ada penjualan.</td></tr>{{end}}</tbody></table></div>
 </form>
+{{with $d.Archive}}
+<form method="post" action="{{$r}}/report/archive" class="card noprint" id="arsip">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}">
+  <h3>{{icon "file"}} Arsip penjualan</h3>
+  <p class="muted small">Catatan penjualan lama dipindah dari router ke database Mikhmon-Go supaya router ringan. Laporan, grafik, dan CSV tetap menampilkan data arsip. Catatan baru dihapus dari router setelah tersimpan aman di arsip.</p>
+  {{if .Run.Running}}<div class="info small"><b>Sedang berjalan:</b> {{.Run.Msg}} <a href="#arsip" onclick="location.reload()">muat ulang</a></div>
+  {{else if .Run.Msg}}<div class="info small">{{.Run.Msg}}</div>{{end}}
+  <div class="frow"><span>Di arsip</span><span>{{if .Count}}<b>{{.Count}}</b> catatan · {{money $cur .Total}} · {{.First}} s/d {{.Last}}{{else}}belum ada{{end}}</span></div>
+  <div class="frow"><span>Simpan di router</span><div class="inl"><input type="number" name="months" min="1" max="24" value="{{.Cfg.Months}}"> bulan terakhir
+    <span class="muted small">catatan sebelum {{.Cutoff}} akan dipindahkan</span></div></div>
+  <label class="chk"><input type="checkbox" name="auto" {{if .Cfg.Auto}}checked{{end}}> Arsipkan otomatis setiap hari (dini hari, pukul 01–05)</label>
+  {{with .Cfg.LastRun}}<p class="muted small">Terakhir: {{.}} — {{$d.Archive.Cfg.LastMsg}}</p>{{end}}
+  <div class="btngroup"><button class="btn">{{icon "save"}}Simpan pengaturan</button>
+    <button class="btn primary" name="run" value="1" {{if .Run.Running}}disabled{{end}} onclick="return confirm('Pindahkan catatan penjualan lama dari router ke arsip sekarang?')">{{icon "download"}}Arsipkan sekarang</button></div>
+</form>
+{{end}}
 {{end}}

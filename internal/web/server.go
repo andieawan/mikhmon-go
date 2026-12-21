@@ -32,7 +32,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.8.3"
+const Version = "0.9.0"
 
 type Server struct {
 	st       *store.Store
@@ -49,6 +49,7 @@ type Server struct {
 	setupAny bool
 	alerts   alertMgr
 	bot      botState
+	archive  archiveMgr
 }
 
 type session struct {
@@ -85,6 +86,7 @@ func New(st *store.Store) (*Server, error) {
 	if !noWorker {
 		go s.billingWorker()
 		go s.alertWorker()
+		go s.archiveWorker()
 	}
 	return s, nil
 }
@@ -578,6 +580,7 @@ func (s *Server) Handler() http.Handler {
 	r("POST /billing/wa", s.billingWA)
 	r("GET /report", s.report)
 	r("GET /report/csv", s.reportCSV)
+	r("POST /report/archive", s.archivePost)
 	r("POST /report/remove", s.reportRemove)
 	r("GET /log", s.logPage)
 	r("GET /dhcp-leases", s.dhcpLeases)

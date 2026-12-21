@@ -75,7 +75,7 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + billingSchema); err != nil {
+	if _, err := db.Exec(schema + billingSchema + archiveSchema); err != nil {
 		return nil, fmt.Errorf("migrasi: %w", err)
 	}
 	for _, q := range []string{ // kolom tambahan versi baru (abaikan jika sudah ada)
