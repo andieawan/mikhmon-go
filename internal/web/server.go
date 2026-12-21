@@ -32,7 +32,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.9.2"
+const Version = "0.9.3"
 
 type Server struct {
 	st       *store.Store

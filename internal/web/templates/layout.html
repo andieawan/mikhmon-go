@@ -91,7 +91,8 @@
   {{with .NavRouter}}{{$r := printf "/r/%d" .ID}}
   <div class="side-router"><span class="dot"></span><div><b>{{if .HotspotName}}{{.HotspotName}}{{else}}{{.Session}}{{end}}</b><small>{{if .ViaWG}}WireGuard {{.WGIP}}{{else}}{{.Host}}{{end}} · {{.ConnType}}</small></div></div>
   <a href="{{$r}}/" class="{{if eq $.Active "dashboard"}}on{{end}}">{{icon "home"}}Dashboard</a>
-  <div class="grp">Voucher Hotspot</div>
+  <details class="navgrp" data-g="hotspot" {{if or (eq $.Active "quick") (eq $.Active "generate") (eq $.Active "users") (eq $.Active "profiles") (eq $.Active "active") (eq $.Active "hosts") (eq $.Active "ipbinding") (eq $.Active "cookies") (eq $.Active "loginpage")}}open data-cur{{end}}>
+  <summary class="grp">Voucher Hotspot{{icon "chev"}}</summary>
   <a href="{{$r}}/quickprint" class="{{if eq $.Active "quick"}}on{{end}}">{{icon "bolt"}}Quick Print</a>
   <a href="{{$r}}/hotspot/generate" class="{{if eq $.Active "generate"}}on{{end}}">{{icon "ticket"}}Generate</a>
   <a href="{{$r}}/hotspot/users" class="{{if eq $.Active "users"}}on{{end}}">{{icon "users"}}User Hotspot</a>
@@ -103,13 +104,17 @@
   <a href="{{$r}}/hotspot/cookies" class="{{if eq $.Active "cookies"}}on{{end}}">{{icon "cookie"}}Cookies</a>
   <a href="{{$r}}/loginpage" class="{{if eq $.Active "loginpage"}}on{{end}}">{{icon "lock"}}Halaman Login</a>
   </details>
-  <div class="grp">PPPoE</div>
+  </details>
+  <details class="navgrp" data-g="ppp" {{if or (eq $.Active "billing") (eq $.Active "ppp-secrets") (eq $.Active "ppp-active") (eq $.Active "ppp-inactive") (eq $.Active "ppp-profiles")}}open data-cur{{end}}>
+  <summary class="grp">PPPoE{{icon "chev"}}</summary>
   <a href="{{$r}}/billing" class="{{if eq $.Active "billing"}}on{{end}}">{{icon "receipt"}}Tagihan</a>
   <a href="{{$r}}/ppp/secrets" class="{{if eq $.Active "ppp-secrets"}}on{{end}}">{{icon "key"}}Secrets</a>
   <a href="{{$r}}/ppp/active" class="{{if eq $.Active "ppp-active"}}on{{end}}">{{icon "activity"}}Aktif</a>
   <a href="{{$r}}/ppp/inactive" class="{{if eq $.Active "ppp-inactive"}}on{{end}}">{{icon "user-x"}}Tidak Aktif</a>
   <a href="{{$r}}/ppp/profiles" class="{{if eq $.Active "ppp-profiles"}}on{{end}}">{{icon "list"}}Profiles</a>
-  <div class="grp">Laporan & Sistem</div>
+  </details>
+  <details class="navgrp" data-g="sys" {{if or (eq $.Active "report") (eq $.Active "alerts") (eq $.Active "traffic") (eq $.Active "log") (eq $.Active "dhcp") (eq $.Active "scheduler")}}open data-cur{{end}}>
+  <summary class="grp">Laporan & Sistem{{icon "chev"}}</summary>
   <a href="{{$r}}/report" class="{{if eq $.Active "report"}}on{{end}}">{{icon "chart"}}Laporan Penjualan</a>
   <a href="{{$r}}/alerts" class="{{if eq $.Active "alerts"}}on{{end}}">{{icon "bell"}}Notifikasi Gangguan</a>
   <a href="{{$r}}/traffic" class="{{if eq $.Active "traffic"}}on{{end}}">{{icon "trending"}}Traffic</a>
@@ -117,13 +122,16 @@
   <a href="{{$r}}/dhcp-leases" class="{{if eq $.Active "dhcp"}}on{{end}}">{{icon "globe"}}DHCP Leases</a>
   <a href="{{$r}}/system/scheduler" class="{{if eq $.Active "scheduler"}}on{{end}}">{{icon "clock"}}Scheduler</a>
   <a href="/routers/{{.ID}}/edit">{{icon "settings"}}Setting Router</a>
+  </details>
   {{end}}
-  <div class="grp">Aplikasi</div>
+  <details class="navgrp" data-g="app" {{if or (eq .Active "routers") (eq .Active "templates") (eq .Active "wa") (eq .Active "wireguard") (eq .Active "account")}}open data-cur{{end}}>
+  <summary class="grp">Aplikasi{{icon "chev"}}</summary>
   <a href="/" class="{{if eq .Active "routers"}}on{{end}}">{{icon "server"}}Daftar Router</a>
   <a href="/templates" class="{{if eq .Active "templates"}}on{{end}}">{{icon "tag"}}Template Voucher</a>
   <a href="/wa" class="{{if eq .Active "wa"}}on{{end}}">{{icon "activity"}}WhatsApp</a>
   <a href="/wireguard" class="{{if eq .Active "wireguard"}}on{{end}}">{{icon "shield"}}WireGuard</a>
   <a href="/account" class="{{if eq .Active "account"}}on{{end}}">{{icon "user"}}Akun</a>
+  </details>
   <div class="ver">Mikhmon-Go v{{ver}}</div>
 </nav>
 <div class="scrim" data-nav></div>

@@ -104,6 +104,10 @@ document.addEventListener('DOMContentLoaded',()=>{
   const tp=$('#trafficpage');if(tp){const sel=$('#ifsel');const reset=trafficChart(tp.dataset.traffic,()=>sel.value);sel.onchange=reset}
   // form router
   const rf=$('#rform');
+  // menu samping: grup terlipat, cukup satu terbuka (akordeon); pilihan diingat per perangkat
+  const grps=$$('#sidenav details.navgrp');if(grps.length){let saved=null;try{saved=localStorage.getItem('mg-navgrp')}catch(e){}
+    if(!grps.some(g=>g.hasAttribute('data-cur'))){const want=saved||grps[0].dataset.g;grps.forEach(g=>g.open=g.dataset.g===want)}
+    grps.forEach(g=>g.addEventListener('toggle',()=>{if(!g.open)return;grps.forEach(o=>{if(o!==g)o.open=false});try{localStorage.setItem('mg-navgrp',g.dataset.g)}catch(e){}}))}
   if(location.hash==='#arsip'){const a=document.getElementById('arsip');if(a)a.open=true}
   // salin ke clipboard
   $$('[data-copy]').forEach(b=>b.onclick=async()=>{const t=$(b.dataset.copy).textContent;try{await navigator.clipboard.writeText(t)}catch(e){const r=document.createRange();r.selectNodeContents($(b.dataset.copy));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);document.execCommand('copy')}toast('Script disalin.')});

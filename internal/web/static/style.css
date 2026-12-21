@@ -242,3 +242,10 @@ ol.steps{padding-left:18px;margin:0}ol.steps li{margin:6px 0}
 .inl{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}.inl input{width:68px;flex:none;margin:0}.inl .muted{flex-basis:100%}
 #alertform textarea{font-family:inherit;font-size:13.5px}
 #arsip{scroll-margin-top:84px}
+
+/* grup menu samping bisa dilipat (akordeon) */
+.navgrp>summary.grp{display:flex;align-items:center;cursor:pointer;list-style:none;border-radius:8px;user-select:none}
+.navgrp>summary.grp::-webkit-details-marker{display:none}
+.navgrp>summary.grp:hover{color:var(--fg)}
+.navgrp>summary.grp .i{margin-left:auto;width:13px;height:13px;transition:transform .15s}
+.navgrp[open]>summary.grp .i{transform:rotate(180deg)}
