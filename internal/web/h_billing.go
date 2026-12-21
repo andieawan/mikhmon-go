@@ -356,7 +356,6 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 				st = "nonaktif"
 			}
 			row.Status = st
-			counts[st]++
 			var periods []string
 			for p := range paid[cu.Secret] {
 				periods = append(periods, p)
@@ -380,6 +379,11 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 				}
 			}
 			am, extra := arrears(cu, paid[cu.Secret], def[cu.Secret], now)
+			if st == "lunas" && len(am) > 0 {
+				// bulan ini lunas tapi masih ada bulan lama yang belum dibayar
+				st, row.Status = "tunggakan", "tunggakan"
+			}
+			counts[st]++
 			row.Bill, row.Arrears, row.Deferred, row.ArrearsN = cu.Fee+extra, periodRange(am), st == "ditunda", len(am)
 			if len(am) > 1 {
 				row.Arrears = strings.Join(mapNames(am), ", ")
@@ -387,7 +391,11 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			if cu.Active && st != "ditunda" {
 				expect += row.Bill
 			}
-			if cu.Active && st != "lunas" && st != "nonaktif" {
+			switch {
+			case !cu.Active || st == "lunas" || st == "nonaktif":
+			case st == "tunggakan":
+				owed += extra // bulan ini sudah lunas, sisa tunggakan lama
+			default:
 				owed += row.Bill // termasuk bulan yang ditunda & tunggakan
 			}
 			if st != "lunas" && st != "nonaktif" && st != "ditunda" {

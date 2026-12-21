@@ -2,7 +2,7 @@
 <div class="grid4">
   <div class="tile blue"><b>{{money $cur $d.Got}}</b>Terkumpul {{$d.Month}}</div>
   <div class="tile green"><b>{{money $cur $d.Expect}}</b>Target tagihan</div>
-  <div class="tile yellow"><b>{{add (add (index $d.Counts "belum") (index $d.Counts "telat")) (index $d.Counts "ditunda")}}</b>Belum bayar{{with index $d.Counts "ditunda"}} · {{.}} ditunda{{end}}{{if $d.Owed}}<small>Sisa tagihan {{money $cur $d.Owed}}</small>{{end}}</div>
+  <div class="tile yellow"><b>{{add (add (add (index $d.Counts "belum") (index $d.Counts "telat")) (index $d.Counts "ditunda")) (index $d.Counts "tunggakan")}}</b>Belum bayar{{with index $d.Counts "ditunda"}} · {{.}} ditunda{{end}}{{with index $d.Counts "tunggakan"}} · {{.}} ada tunggakan{{end}}{{if $d.Owed}}<small>Sisa tagihan {{money $cur $d.Owed}}</small>{{end}}</div>
   <div class="tile red"><b>{{add (index $d.Counts "isolir") (index $d.Counts "lewat")}}</b>Lewat jatuh tempo</div>
 </div>
 
@@ -108,7 +108,7 @@
     {{if .Cust}}
     <td class="num">{{money $cur .Cust.Fee}}</td>
     <td class="nextbill"><b>{{money $cur .NextAmount}}</b> <span class="muted small">{{.NextName}}</span><br><span class="muted small" title="Jatuh tempo">tempo {{.NextDue}}</span>{{with .NextArrears}}<br><span class="small t-warn" title="Tunggakan yang ikut ditagih">+ tunggakan {{.}}</span>{{end}}</td>
-    <td><span class="badge b-{{.Status}}">{{if eq .Status "lunas"}}Lunas{{else if eq .Status "ditunda"}}Ditunda{{else if eq .Status "belum"}}Belum bayar{{else if eq .Status "telat"}}Telat{{else if eq .Status "lewat"}}Lewat toleransi{{else if eq .Status "isolir"}}Diisolir{{else}}Nonaktif{{end}}</span></td>
+    <td><span class="badge b-{{.Status}}">{{if eq .Status "lunas"}}Lunas{{else if eq .Status "tunggakan"}}Ada tunggakan{{else if eq .Status "ditunda"}}Ditunda{{else if eq .Status "belum"}}Belum bayar{{else if eq .Status "telat"}}Telat{{else if eq .Status "lewat"}}Lewat toleransi{{else if eq .Status "isolir"}}Diisolir{{else}}Nonaktif{{end}}</span></td>
     <td class="nowrap">{{with .PaidUntil}}<span class="t-ok" title="Sudah dibayar di muka">s/d {{.}}</span>{{else}}{{.LastPaid}}{{end}}</td>
     <td class="nowrap"><a class="btn sm primary" href="{{$r}}/billing?pay={{.Name}}">Bayar</a>
       {{if .WA}}{{if eq $d.WA.State "connected"}}<form method="post" action="{{$r}}/billing/wa" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm">Kirim WA</button></form>{{else}}<a class="btn sm" target="_blank" href="{{.WA}}">WA</a>{{end}}{{end}}
