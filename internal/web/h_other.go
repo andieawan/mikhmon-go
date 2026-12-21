@@ -193,32 +193,63 @@ func (s *Server) sales(c ros.Client, month string, day string) ([]ros.Sale, erro
 
 var reOwner = regexp.MustCompile(`^[a-z]{3}\d{4}$`)
 
-// monthSum: total penjualan satu bulan (owner "dec2026"). Bulan yang sudah lewat tidak berubah lagi,
-// jadi totalnya disimpan di SQLite dan tidak perlu diambil ulang dari router.
-func (s *Server) monthSum(rt *store.Router, c ros.Client, owner, current string) (float64, error) {
-	key := fmt.Sprintf("salesum:%d:%s", rt.ID, owner)
-	if owner != current {
-		if v, err := strconv.ParseFloat(s.st.Setting(key, ""), 64); err == nil {
-			return v, nil
-		}
-	}
-	list, err := c.Print("/system/script", map[string]string{"owner": owner}, "name", "comment")
-	if err != nil {
-		return 0, err
-	}
-	var sum float64
-	for _, it := range list {
-		if it["comment"] != "mikhmon" {
+// monthTotals: total penjualan per bulan untuk grafik 12 bulan.
+// Setiap query filter ke /system/script membuat router memindai SEMUA script, jadi jumlah query dijaga
+// seminimal mungkin: bulan lalu dihitung sekali (satu kali ambil semua catatan) lalu disimpan di SQLite;
+// bulan berjalan diambil dengan satu query owner=<bulan ini> (atau memakai data tabel bila sama).
+func (s *Server) monthTotals(rt *store.Router, c ros.Client, owners []string, current string, currentList []ros.Sale) (map[string]float64, error) {
+	out := map[string]float64{}
+	key := func(o string) string { return fmt.Sprintf("salesum:%d:%s", rt.ID, o) }
+	missing := false
+	for _, o := range owners {
+		if o == current {
 			continue
 		}
-		if sl, ok := ros.ParseSale("", it["name"]); ok {
-			sum += sl.Price
+		if v, err := strconv.ParseFloat(s.st.Setting(key(o), ""), 64); err == nil {
+			out[o] = v
+		} else {
+			missing = true
 		}
 	}
-	if owner != current {
-		s.st.SetSetting(key, strconv.FormatFloat(sum, 'f', -1, 64))
+	if missing {
+		all, err := c.Print("/system/script", map[string]string{"comment": "mikhmon"}, "name", "owner")
+		if err != nil {
+			return nil, err
+		}
+		sums := map[string]float64{}
+		for _, it := range all {
+			if sl, ok := ros.ParseSale("", it["name"]); ok {
+				o := it["owner"]
+				if !reOwner.MatchString(o) && !sl.When.IsZero() {
+					o = ros.MonthOwner(sl.When)
+				}
+				sums[o] += sl.Price
+			}
+		}
+		for _, o := range owners {
+			if o != current {
+				out[o] = sums[o]
+				s.st.SetSetting(key(o), strconv.FormatFloat(sums[o], 'f', -1, 64))
+			}
+		}
+		if currentList == nil {
+			out[current] = sums[current]
+			return out, nil
+		}
 	}
-	return sum, nil
+	if currentList == nil {
+		l, err := s.sales(c, current, "")
+		if err != nil {
+			return nil, err
+		}
+		currentList = l
+	}
+	var sum float64
+	for _, sl := range currentList {
+		sum += sl.Price
+	}
+	out[current] = sum
+	return out, nil
 }
 
 func (s *Server) reportMonth(r *http.Request, rt *store.Router, c ros.Client) string {
@@ -262,18 +293,25 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 			daily.Values[sl.When.Day()-1] += sl.Price
 		}
 	}
-	var months []string
-	monthly := chartData{}
+	var months, owners []string
 	for i := 11; i >= 0; i-- {
-		m := ros.MonthOwner(time.Date(now.Year(), now.Month()-time.Month(i), 1, 0, 0, 0, 0, time.Local))
+		owners = append(owners, ros.MonthOwner(time.Date(now.Year(), now.Month()-time.Month(i), 1, 0, 0, 0, 0, time.Local)))
+	}
+	cur := ros.MonthOwner(now)
+	var curList []ros.Sale
+	if month == cur && day == "" {
+		curList = list // data tabel sudah bulan berjalan: tidak perlu query lagi
+	}
+	totals, err := s.monthTotals(rt, c, owners, cur, curList)
+	if err != nil {
+		s.errorPage(w, r, rt, err)
+		return
+	}
+	monthly := chartData{}
+	for _, m := range owners {
 		months = append([]string{m}, months...)
 		monthly.Labels = append(monthly.Labels, m[:3]+m[5:])
-		v, err := s.monthSum(rt, c, m, ros.MonthOwner(now))
-		if err != nil {
-			s.errorPage(w, r, rt, err)
-			return
-		}
-		monthly.Values = append(monthly.Values, v)
+		monthly.Values = append(monthly.Values, totals[m])
 	}
 	prof := chartData{}
 	keys := make([]string, 0, len(byProfile))
