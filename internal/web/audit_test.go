@@ -173,7 +173,12 @@ func TestMonthSumCache(t *testing.T) {
 		}
 		return b.String()
 	}
-	if p := get(); !strings.Contains(p, "5000") || !strings.Contains(p, "u2") {
+	p := get()
+	for i := 0; i < 50 && !strings.Contains(p, "5000"); i++ { // total bulan lalu dihitung di latar belakang
+		time.Sleep(50 * time.Millisecond)
+		p = get()
+	}
+	if !strings.Contains(p, "5000") || !strings.Contains(p, "u2") {
 		t.Fatalf("laporan: %s", p)
 	}
 	fake.mu.Lock()

@@ -12,7 +12,7 @@
 </div>
 <div class="cols noprint" id="charts" data-charts="{{$d.Charts}}">
   <div class="card"><h3>Penjualan harian — {{$d.Month}}</h3><canvas class="bar" data-key="daily" height="200"></canvas></div>
-  <div class="card"><h3>12 bulan terakhir</h3><canvas class="bar" data-key="monthly" height="200"></canvas></div>
+  <div class="card"><h3>12 bulan terakhir</h3>{{if $d.Pending}}<p class="muted small">Total bulan-bulan lalu sedang dihitung di latar belakang (router menyimpan banyak catatan). Muat ulang halaman ini 1–3 menit lagi.</p>{{end}}<canvas class="bar" data-key="monthly" height="200"></canvas></div>
 </div>
 <div class="card noprint"><h3>Per profile — {{$d.Month}}</h3><canvas class="bar" data-key="profile" height="180"></canvas></div>
 <form method="post" action="{{$r}}/report/remove" class="card">

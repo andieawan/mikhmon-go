@@ -121,7 +121,7 @@ func Dial(c Config) (Client, error) {
 			cl.Close()
 			return nil, err
 		}
-		return &apiClient{c: cl}, nil
+		return &apiClient{c: cl, dc: dc}, nil
 	}
 }
 
@@ -144,7 +144,31 @@ func (c *deadlineConn) Write(b []byte) (int, error) {
 
 // ---------------- API ----------------
 
-type apiClient struct{ c *routeros.Client }
+type apiClient struct {
+	c  *routeros.Client
+	dc *deadlineConn
+}
+
+// Timeouter: klien yang batas waktunya bisa diperpanjang sementara, untuk perintah yang memang
+// lama di router (mis. memindai belasan ribu /system script). Mengembalikan nilai sebelumnya.
+type Timeouter interface {
+	SetTimeout(d time.Duration) time.Duration
+}
+
+func (a *apiClient) SetTimeout(d time.Duration) time.Duration {
+	if a.dc == nil {
+		return 0
+	}
+	old := a.dc.d
+	a.dc.d = d
+	return old
+}
+
+func (r *restClient) SetTimeout(d time.Duration) time.Duration {
+	old := r.hc.Timeout
+	r.hc.Timeout = d
+	return old
+}
 
 func (a *apiClient) Close() error { return a.c.Close() }
 

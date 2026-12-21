@@ -22,8 +22,9 @@ type archiveRun struct {
 }
 
 type archiveMgr struct {
-	mu   sync.Mutex
-	runs map[int64]*archiveRun
+	mu     sync.Mutex
+	runs   map[int64]*archiveRun
+	totals map[int64]bool // sedang menghitung total bulanan di latar belakang
 }
 
 func (s *Server) archiveState(id int64) archiveRun {
@@ -47,6 +48,17 @@ func (s *Server) setArchive(id int64, f func(*archiveRun)) {
 		s.archive.runs[id] = r
 	}
 	f(r)
+}
+
+// slowOps memperpanjang batas waktu koneksi untuk perintah yang memang lama (memindai ribuan script).
+// RouterOS menghitung ulang setiap script saat print, jadi 15 ribu catatan bisa butuh beberapa menit.
+func slowOps(c ros.Client, d time.Duration) (restore func()) {
+	t, ok := c.(ros.Timeouter)
+	if !ok {
+		return func() {}
+	}
+	old := t.SetTimeout(d)
+	return func() { t.SetTimeout(old) }
 }
 
 // removeScripts menghapus script per 300. Koneksi API mengirim satu perintah per kelompok
@@ -75,7 +87,10 @@ func (s *Server) runArchive(rt *store.Router, keep int) (archived int, err error
 		return 0, err
 	}
 	defer release()
-	s.setArchive(rt.ID, func(r *archiveRun) { r.Msg = "Mengambil daftar catatan penjualan dari router…" })
+	defer slowOps(c, 10*time.Minute)()
+	s.setArchive(rt.ID, func(r *archiveRun) {
+		r.Msg = "Mengambil daftar catatan penjualan dari router… (bisa beberapa menit bila catatannya belasan ribu)"
+	})
 	all, err := c.Print("/system/script", map[string]string{"comment": "mikhmon"}, ".id", "name", "owner", "source")
 	if err != nil {
 		return 0, err

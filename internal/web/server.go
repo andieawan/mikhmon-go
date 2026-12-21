@@ -32,7 +32,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.9.0"
+const Version = "0.9.1"
 
 type Server struct {
 	st       *store.Store
@@ -385,7 +385,11 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p *
 
 func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, rt *store.Router, err error) {
 	w.WriteHeader(http.StatusBadGateway)
-	s.render(w, r, "error", &Page{Title: "Galat", Router: rt, Data: err.Error()})
+	msg := err.Error()
+	if strings.Contains(msg, "i/o timeout") || strings.Contains(msg, "deadline exceeded") {
+		msg += "\n\nRouter terlalu lama menjawab. Biasanya karena router sedang sibuk (mis. memproses belasan ribu catatan penjualan, atau arsip sedang berjalan) atau koneksi/tunnel lambat. Coba lagi sebentar lagi."
+	}
+	s.render(w, r, "error", &Page{Title: "Galat", Router: rt, Data: msg})
 }
 
 func (s *Server) notFound(w http.ResponseWriter, r *http.Request) {

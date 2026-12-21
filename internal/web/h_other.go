@@ -4,6 +4,7 @@ import (
 	"encoding/csv"
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"regexp"
 	"sort"
@@ -229,10 +230,9 @@ var reOwner = regexp.MustCompile(`^[a-z]{3}\d{4}$`)
 // Setiap query filter ke /system/script membuat router memindai SEMUA script, jadi jumlah query dijaga
 // seminimal mungkin: bulan lalu dihitung sekali (satu kali ambil semua catatan) lalu disimpan di SQLite;
 // bulan berjalan diambil dengan satu query owner=<bulan ini> (atau memakai data tabel bila sama).
-func (s *Server) monthTotals(rt *store.Router, c ros.Client, owners []string, current string, currentList []ros.Sale) (map[string]float64, error) {
-	out := map[string]float64{}
+func (s *Server) monthTotals(rt *store.Router, c ros.Client, owners []string, current string, currentList []ros.Sale) (out map[string]float64, pending bool, err error) {
+	out = map[string]float64{}
 	key := func(o string) string { return fmt.Sprintf("salesum2:%d:%s", rt.ID, o) }
-	missing := false
 	for _, o := range owners {
 		if o == current {
 			continue
@@ -240,13 +240,56 @@ func (s *Server) monthTotals(rt *store.Router, c ros.Client, owners []string, cu
 		if v, err := strconv.ParseFloat(s.st.Setting(key(o), ""), 64); err == nil {
 			out[o] = v
 		} else {
-			missing = true
+			pending = true
 		}
 	}
-	if missing {
+	if pending {
+		// memindai semua catatan bisa memakan beberapa menit: dikerjakan di latar belakang
+		s.fillPastTotals(rt, owners, current)
+	}
+	if currentList == nil {
+		l, err := s.sales(rt, c, current, "")
+		if err != nil {
+			return nil, pending, err
+		}
+		currentList = l
+	}
+	var sum float64
+	for _, sl := range currentList {
+		sum += sl.Price
+	}
+	out[current] = sum
+	return out, pending, nil
+}
+
+// fillPastTotals menghitung total bulan-bulan lalu sekali (satu kali ambil semua catatan) lalu menyimpannya.
+func (s *Server) fillPastTotals(rt *store.Router, owners []string, current string) {
+	s.archive.mu.Lock()
+	if s.archive.totals == nil {
+		s.archive.totals = map[int64]bool{}
+	}
+	if s.archive.totals[rt.ID] {
+		s.archive.mu.Unlock()
+		return
+	}
+	s.archive.totals[rt.ID] = true
+	s.archive.mu.Unlock()
+	go func(rt store.Router) {
+		defer func() {
+			s.archive.mu.Lock()
+			delete(s.archive.totals, rt.ID)
+			s.archive.mu.Unlock()
+		}()
+		c, release, err := s.pool.acquire(&rt)
+		if err != nil {
+			return
+		}
+		defer release()
+		defer slowOps(c, 10*time.Minute)()
 		all, err := c.Print("/system/script", map[string]string{"comment": "mikhmon"}, "name", "owner")
 		if err != nil {
-			return nil, err
+			log.Printf("laporan %s: hitung total bulanan: %v", rt.Session, err)
+			return
 		}
 		sums, _ := s.st.ArchiveTotals(rt.ID) // catatan yang sudah dipindah dari router
 		inArchive := s.st.ArchivedNames(rt.ID)
@@ -264,28 +307,10 @@ func (s *Server) monthTotals(rt *store.Router, c ros.Client, owners []string, cu
 		}
 		for _, o := range owners {
 			if o != current {
-				out[o] = sums[o]
-				s.st.SetSetting(key(o), strconv.FormatFloat(sums[o], 'f', -1, 64))
+				s.st.SetSetting(fmt.Sprintf("salesum2:%d:%s", rt.ID, o), strconv.FormatFloat(sums[o], 'f', -1, 64))
 			}
 		}
-		if currentList == nil {
-			out[current] = sums[current]
-			return out, nil
-		}
-	}
-	if currentList == nil {
-		l, err := s.sales(rt, c, current, "")
-		if err != nil {
-			return nil, err
-		}
-		currentList = l
-	}
-	var sum float64
-	for _, sl := range currentList {
-		sum += sl.Price
-	}
-	out[current] = sum
-	return out, nil
+	}(*rt)
 }
 
 func (s *Server) reportMonth(r *http.Request, rt *store.Router, c ros.Client) string {
@@ -338,7 +363,7 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 	if month == cur && day == "" {
 		curList = list // data tabel sudah bulan berjalan: tidak perlu query lagi
 	}
-	totals, err := s.monthTotals(rt, c, owners, cur, curList)
+	totals, pending, err := s.monthTotals(rt, c, owners, cur, curList)
 	if err != nil {
 		s.errorPage(w, r, rt, err)
 		return
@@ -362,8 +387,8 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 	charts, _ := json.Marshal(map[string]any{"daily": daily, "monthly": monthly, "profile": prof, "currency": rt.Currency})
 	s.render(w, r, "report", &Page{Title: "Laporan Penjualan", Router: rt, Active: "report", Data: map[string]any{
 		"Sales": list, "Total": total, "Month": month, "Months": s.withArchiveMonths(rt, months), "Day": day, "ByProfile": byProfile,
-		"Archive": s.archiveInfo(rt),
-		"Charts":  string(charts),
+		"Archive": s.archiveInfo(rt), "Pending": pending,
+		"Charts": string(charts),
 	}})
 }
 

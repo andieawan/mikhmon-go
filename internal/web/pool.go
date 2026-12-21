@@ -256,8 +256,21 @@ func (rp *routerPool) ping(pc *pconn) {
 // retryClient: jika koneksi ternyata putus (router reboot, timeout), sambung ulang lalu ulangi
 // perintah baca SEKALI. Perintah tulis tidak diulang otomatis.
 type retryClient struct {
-	rp *routerPool
-	pc *pconn
+	rp      *routerPool
+	pc      *pconn
+	timeout time.Duration // >0: batas waktu khusus (juga dipasang ulang setelah sambung ulang)
+}
+
+func (r *retryClient) SetTimeout(d time.Duration) time.Duration {
+	old := r.timeout
+	r.timeout = d
+	if t, ok := r.pc.c.(ros.Timeouter); ok && r.pc.c != nil {
+		prev := t.SetTimeout(d)
+		if old == 0 {
+			old = prev
+		}
+	}
+	return old
 }
 
 func (r *retryClient) reconnect() error {
@@ -273,6 +286,9 @@ func (r *retryClient) reconnect() error {
 		return fmt.Errorf("sambung ulang gagal: %w", err)
 	}
 	r.pc.c = c
+	if t, ok := c.(ros.Timeouter); ok && r.timeout > 0 {
+		t.SetTimeout(r.timeout)
+	}
 	return nil
 }
 
