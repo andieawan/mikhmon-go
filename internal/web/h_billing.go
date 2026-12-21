@@ -282,6 +282,7 @@ type billRow struct {
 	NextName, NextDue               string  // tagihan berikutnya: bulan & jatuh tempo
 	NextAmount                      float64 // termasuk tunggakan yang ditunda
 	NextArrears                     string  // bulan tunggakan yang ikut ditagih
+	Short                           float64 // kekurangan bayar bulan ini
 	WA                              string
 }
 
@@ -344,6 +345,11 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	monthName := monthID[now.Month()-1] + " " + strconv.Itoa(now.Year())
 	var rows []billRow
 	var expect, got, owed float64
+	paidNow := map[string]float64{} // jumlah dibayar per pelanggan untuk periode ini
+	for _, p := range s.st.Payments(rt.ID, "", period) {
+		got += p.Amount
+		paidNow[p.Secret] += p.Amount
+	}
 	counts := map[string]int{}
 	for _, sc := range secrets {
 		row := billRow{Name: sc["name"], Profile: sc["profile"], Service: sc["service"], Comment: sc["comment"],
@@ -379,7 +385,11 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 				}
 			}
 			am, extra := arrears(cu, paid[cu.Secret], def[cu.Secret], now)
-			if st == "lunas" && len(am) > 0 {
+			if st == "lunas" && paidNow[cu.Secret] < cu.Fee {
+				// tercatat bayar, tapi nominalnya kurang dari biaya bulanan
+				st, row.Status = "kurang", "kurang"
+				row.Short = cu.Fee - paidNow[cu.Secret]
+			} else if st == "lunas" && len(am) > 0 {
 				// bulan ini lunas tapi masih ada bulan lama yang belum dibayar
 				st, row.Status = "tunggakan", "tunggakan"
 			}
@@ -393,6 +403,8 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			}
 			switch {
 			case !cu.Active || st == "lunas" || st == "nonaktif":
+			case st == "kurang":
+				owed += row.Short + extra
 			case st == "tunggakan":
 				owed += extra // bulan ini sudah lunas, sisa tunggakan lama
 			default:
@@ -403,9 +415,6 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			}
 		}
 		rows = append(rows, row)
-	}
-	for _, p := range s.st.Payments(rt.ID, "", period) {
-		got += p.Amount
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		return (rows[i].Cust != nil) && (rows[j].Cust == nil) // pelanggan terdaftar di atas

@@ -253,3 +253,4 @@ ol.steps{padding-left:18px;margin:0}ol.steps li{margin:6px 0}
 .t-ok{color:var(--ok);font-weight:600}.t-warn{color:var(--warn)}.nextbill{white-space:nowrap;line-height:1.45}
 .tile small{display:block;font-size:12px;opacity:.85;margin-top:2px}
 .b-tunggakan{background:color-mix(in srgb,#f07a20 20%,transparent);color:#f07a20}
+.b-kurang{background:color-mix(in srgb,#f07a20 20%,transparent);color:#f07a20}
