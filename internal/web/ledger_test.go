@@ -58,6 +58,18 @@ func TestVoucherMonthlyAndLedger(t *testing.T) {
 	if p := get("/r/1/billing?history=iqbal"); !strings.Contains(p, "03/11/2026 12:00") || strings.Contains(p, "Lunas (terlambat)") {
 		t.Fatalf("tanggal bayar lama:\n%s", p)
 	}
+	// akun voucher offline tetap tampil di tampilan bawaan (hanya online)
+	if p := get("/r/1/billing"); !strings.Contains(p, "<b>iqbal</b>") || !strings.Contains(p, "hotspot/users/edit?name=iqbal") {
+		t.Fatal("akun voucher offline tidak tampil / tombol User tidak ada")
+	}
+	if p := get("/r/1/billing?edit=iqbal"); !strings.Contains(p, "Hapus dari tagihan") || !strings.Contains(p, "Edit user hotspot") {
+		t.Fatal("menu edit akun voucher tidak lengkap")
+	}
+	// ganti username voucher -> data tagihan ikut pindah
+	post("/r/1/hotspot/users/edit", url.Values{"orig": {"iqbal"}, "id": {"*U2"}, "name": {"iqbal2"}, "password": {"x"}, "profile": {"dua-hp"}})
+	if p := get("/r/1/billing?history=iqbal2"); !strings.Contains(p, "03/11/2026 12:00") {
+		t.Fatalf("riwayat tidak ikut pindah saat user diganti nama:\n%s", p)
+	}
 	// isolir akun voucher = disable + putus sesi
 	post("/r/1/billing/action", url.Values{"secret": {"nayra"}, "act": {"isolate"}})
 	fake.mu.Lock()

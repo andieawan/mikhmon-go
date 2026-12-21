@@ -304,3 +304,23 @@ func (s *Store) PaymentsReceived(routerID int64, from, to time.Time) []Payment {
 	}
 	return out
 }
+
+// RenameCustomer: ikut ganti nama pelanggan (mis. username voucher diubah) beserta riwayat bayar & tundanya.
+func (s *Store) RenameCustomer(routerID int64, from, to string) error {
+	tx, err := s.db.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for _, q := range []string{
+		`UPDATE billing_customers SET secret=? WHERE router_id=? AND secret=?`,
+		`UPDATE billing_payments SET secret=? WHERE router_id=? AND secret=?`,
+		`UPDATE billing_deferrals SET secret=? WHERE router_id=? AND secret=?`,
+		`UPDATE wa_log SET secret=? WHERE router_id=? AND secret=?`,
+	} {
+		if _, err := tx.Exec(q, to, routerID, from); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}

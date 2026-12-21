@@ -377,7 +377,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	if !showAll {
 		vis := rows[:0]
 		for _, row := range rows {
-			if row.Online {
+			if row.Online || row.Service == "voucher" { // akun voucher bulanan selalu tampil
 				vis = append(vis, row)
 			} else {
 				offline++
@@ -393,6 +393,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			cu = &store.Customer{Secret: n, DueDay: 10, Active: true}
 		}
 		data["Edit"] = cu
+		data["EditExists"] = custs[n] != nil
 	}
 	if n := q.Get("pay"); n != "" && custs[n] != nil {
 		data["Pay"] = custs[n]

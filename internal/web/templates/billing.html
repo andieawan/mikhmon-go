@@ -18,7 +18,12 @@
   <label>Nama / catatan <input name="note" value="{{.Note}}" placeholder="nama pelanggan untuk pesan WA"></label>
   <label class="chk"><input type="checkbox" name="active" {{if .Active}}checked{{end}}> Aktif ditagih</label>
   <button class="btn primary">{{icon "save"}}Simpan</button> <a class="btn" href="{{$r}}/billing">Batal</a></div>
-</form></div>
+</form>
+{{if $.Data.EditExists}}<form method="post" action="{{$r}}/billing/customer/delete" class="row" style="margin-top:12px" onsubmit="return confirm('Hapus {{.Secret}} dari daftar tagihan? Riwayat pembayaran tetap disimpan.')">
+  <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Secret}}">
+  {{if .IsHotspot}}<a class="btn sm" href="{{$r}}/hotspot/users/edit?name={{.Secret}}&back={{$r}}/billing">{{icon "settings"}}Edit user hotspot</a>{{end}}
+  <button class="btn sm danger">{{icon "trash"}}Hapus dari tagihan</button>
+</form>{{end}}</div>
 <div class="card"><h3>{{icon "file"}} Log pesan WhatsApp</h3>
   <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Pelanggan</th><th>Jenis</th><th>Nomor</th><th>Status</th></tr></thead><tbody>
   {{range $d.WALogs}}<tr><td class="nowrap">{{.At}}</td><td>{{.Secret}}</td><td>{{.Kind}}</td><td>{{.Phone}}</td><td>{{if eq .Status "ok"}}<span class="badge b-lunas">terkirim</span>{{else}}<span class="badge b-isolir" title="{{.Error}}">gagal</span> <span class="muted small">{{.Error}}</span>{{end}}</td></tr>
@@ -109,7 +114,8 @@
       {{if .Deferred}}<form method="post" action="{{$r}}/billing/defer" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><input type="hidden" name="undo" value="1"><button class="btn sm" title="Batalkan penundaan bulan ini">Batal tunda</button></form>
       {{else if and (ne .Status "lunas") (ne .Status "nonaktif") (ne .Status "isolir") (lt .ArrearsN $d.Cfg.MaxDefer)}}<form method="post" action="{{$r}}/billing/defer" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm" title="Pelanggan bayar bulan ini bersama bulan depan" onclick="return confirm('Tunda tagihan {{.Name}} bulan ini? Akan ditagihkan dobel bulan depan.')">Tunda</button></form>{{end}}
       <a class="btn sm" href="{{$r}}/billing?history={{.Name}}">Buku</a>
-      <a class="btn sm" href="{{$r}}/billing?edit={{.Name}}">Atur</a>
+      <a class="btn sm" href="{{$r}}/billing?edit={{.Name}}" title="Ubah biaya, jatuh tempo, nomor WA">Edit</a>
+      {{if eq .Service "voucher"}}<a class="btn sm" href="{{$r}}/hotspot/users/edit?name={{.Name}}&back={{$r}}/billing" title="Ubah user hotspot: password, profile, batas">User</a>{{end}}
       {{if or $d.Cfg.AutoIsolate .Cust.Isolated}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}">
       {{if .Cust.Isolated}}<input type="hidden" name="act" value="restore"><button class="btn sm">Buka isolir</button>{{else}}<input type="hidden" name="act" value="isolate"><button class="btn sm danger" onclick="return confirm('Isolir {{.Name}} sekarang?')">Isolir</button>{{end}}</form>{{end}}</td>
     {{else}}

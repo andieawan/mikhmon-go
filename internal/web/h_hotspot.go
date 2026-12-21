@@ -589,6 +589,12 @@ func (s *Server) userUpdate(w http.ResponseWriter, r *http.Request, rt *store.Ro
 		redirect(w, r, rpath(rt, "/hotspot/users/edit?name="+url.QueryEscape(r.FormValue("orig"))))
 		return
 	}
+	// akun voucher bulanan yang diganti namanya: data tagihannya ikut dipindah
+	if orig := r.FormValue("orig"); orig != "" && orig != name {
+		if cu := s.st.Customers(rt.ID)[orig]; cu != nil && cu.IsHotspot() {
+			s.st.RenameCustomer(rt.ID, orig, name)
+		}
+	}
 	s.flash(r, "User "+name+" tersimpan.")
 	redirect(w, r, back)
 }
