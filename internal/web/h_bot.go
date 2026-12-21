@@ -153,6 +153,9 @@ func (s *Server) botCust(rt *store.Router, cu *store.Customer, cmd string) strin
 		}
 		defer rel()
 		act, _ := c.Print("/ppp/active", map[string]string{"name": cu.Secret}, "uptime", "address")
+		if cu.IsHotspot() {
+			act, _ = c.Print("/ip/hotspot/active", map[string]string{"user": cu.Secret}, "uptime", "address")
+		}
 		if len(act) > 0 {
 			return fmt.Sprintf("✅ Koneksi internet %s *tersambung* sejak %s yang lalu.", custName(cu), act[0]["uptime"])
 		}

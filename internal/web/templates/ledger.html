@@ -1,0 +1,24 @@
+{{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}{{$cur := .Router.Currency}}
+<div class="grid3">
+  <div class="tile green"><b>{{money $cur $d.Total}}</b>Uang masuk {{$d.MonthName}} · {{len $d.Pays}} pembayaran</div>
+  <div class="tile red"><b>{{money $cur $d.DebtTotal}}</b>Tunggakan · {{len $d.Debts}} pelanggan</div>
+  <div class="card" style="margin:0"><form method="get" class="inl"><label class="muted small" style="flex-basis:100%">Bulan uang masuk</label>
+    <select name="m" onchange="this.form.submit()">{{range $d.Months}}<option value="{{.}}" {{if eq . $d.Month}}selected{{end}}>{{.}}</option>{{end}}</select>
+    <a class="btn sm" href="{{$r}}/billing/ledger?m={{$d.Month}}&csv=1">{{icon "download"}}CSV</a></form></div>
+</div>
+<div class="card">
+  <div class="row toolbar"><h3 style="margin:0">{{icon "receipt"}} Pembayaran diterima — {{$d.MonthName}}</h3><input class="tfilter" placeholder="Cari…" oninput="filterTable(this)"></div>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Tanggal bayar</th><th>Pelanggan</th><th>Untuk bulan</th><th class="num">Jumlah</th><th>Catatan</th><th></th></tr></thead><tbody>
+  {{range $d.Pays}}<tr><td class="nowrap">{{.At}}</td><td><b>{{.Secret}}</b></td><td>{{.PeriodName}}</td><td class="num">{{money $cur .Amount}}</td><td class="muted small">{{.Note}}</td>
+    <td><a class="btn sm" href="{{$r}}/billing?history={{.Secret}}">Buku</a></td></tr>
+  {{else}}<tr><td colspan="6" class="empty">Belum ada pembayaran di bulan ini.</td></tr>{{end}}</tbody></table></div>
+</div>
+<div class="card">
+  <h3>{{icon "alert"}} Tunggakan</h3>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Pelanggan</th><th>Bulan belum lunas</th><th class="num">Jumlah</th><th></th></tr></thead><tbody>
+  {{range $d.Debts}}<tr><td><b>{{.Name}}</b>{{if .Hot}} <span class="badge b-nonaktif">voucher</span>{{end}}</td><td>{{join .Months ", "}}</td><td class="num">{{money $cur .Amount}}</td>
+    <td class="nowrap"><a class="btn sm primary" href="{{$r}}/billing?pay={{.Name}}">Bayar</a> <a class="btn sm" href="{{$r}}/billing?history={{.Name}}">Buku</a></td></tr>
+  {{else}}<tr><td colspan="4" class="empty">Tidak ada tunggakan. 👍</td></tr>{{end}}</tbody></table></div>
+  <p class="muted small">Bulan berjalan tidak dihitung sebagai tunggakan. Bulan yang ditunda dan belum dibayar ikut dihitung.</p>
+</div>
+{{end}}

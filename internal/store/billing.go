@@ -3,6 +3,7 @@ package store
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 )
 
 const billingSchema = `
@@ -69,28 +70,39 @@ type Customer struct {
 	Active      bool
 	OrigProfile string
 	Isolated    bool
+	Kind        string // "ppp" (PPPoE secret) | "hotspot" (akun voucher bulanan)
+	Start       string // bulan mulai ditagih "2026-09"; kosong = sejak catatan pertama
 }
+
+// IsHotspot: pelanggan berupa akun user hotspot (voucher bulanan), bukan PPPoE.
+func (c *Customer) IsHotspot() bool { return c.Kind == "hotspot" }
 
 func (s *Store) Customers(routerID int64) map[string]*Customer {
 	out := map[string]*Customer{}
-	rows, err := s.db.Query(`SELECT secret,fee,due_day,phone,note,active,orig_profile,isolated FROM billing_customers WHERE router_id=?`, routerID)
+	rows, err := s.db.Query(`SELECT secret,fee,due_day,phone,note,active,orig_profile,isolated,kind,start FROM billing_customers WHERE router_id=?`, routerID)
 	if err != nil {
 		return out
 	}
 	defer rows.Close()
 	for rows.Next() {
 		c := &Customer{RouterID: routerID}
-		rows.Scan(&c.Secret, &c.Fee, &c.DueDay, &c.Phone, &c.Note, &c.Active, &c.OrigProfile, &c.Isolated)
+		rows.Scan(&c.Secret, &c.Fee, &c.DueDay, &c.Phone, &c.Note, &c.Active, &c.OrigProfile, &c.Isolated, &c.Kind, &c.Start)
+		if c.Kind == "" {
+			c.Kind = "ppp"
+		}
 		out[c.Secret] = c
 	}
 	return out
 }
 
 func (s *Store) SaveCustomer(c *Customer) error {
-	_, err := s.db.Exec(`INSERT INTO billing_customers(router_id,secret,fee,due_day,phone,note,active,orig_profile,isolated) VALUES(?,?,?,?,?,?,?,?,?)
+	if c.Kind == "" {
+		c.Kind = "ppp"
+	}
+	_, err := s.db.Exec(`INSERT INTO billing_customers(router_id,secret,fee,due_day,phone,note,active,orig_profile,isolated,kind,start) VALUES(?,?,?,?,?,?,?,?,?,?,?)
 		ON CONFLICT(router_id,secret) DO UPDATE SET fee=excluded.fee,due_day=excluded.due_day,phone=excluded.phone,note=excluded.note,
-		active=excluded.active,orig_profile=excluded.orig_profile,isolated=excluded.isolated`,
-		c.RouterID, c.Secret, c.Fee, c.DueDay, c.Phone, c.Note, c.Active, c.OrigProfile, c.Isolated)
+		active=excluded.active,orig_profile=excluded.orig_profile,isolated=excluded.isolated,kind=excluded.kind,start=excluded.start`,
+		c.RouterID, c.Secret, c.Fee, c.DueDay, c.Phone, c.Note, c.Active, c.OrigProfile, c.Isolated, c.Kind, c.Start)
 	return err
 }
 
@@ -106,7 +118,14 @@ type Payment struct {
 	PaidAt, Note   string
 }
 
+// AddPayment mencatat pembayaran. PaidAt kosong = sekarang; bila diisi (UTC "2006-01-02 15:04:05")
+// dipakai untuk mencatat pembayaran lama dengan tanggal aslinya.
 func (s *Store) AddPayment(routerID int64, p Payment) error {
+	if p.PaidAt != "" {
+		_, err := s.db.Exec(`INSERT INTO billing_payments(router_id,secret,period,amount,note,paid_at) VALUES(?,?,?,?,?,?)`,
+			routerID, p.Secret, p.Period, p.Amount, p.Note, p.PaidAt)
+		return err
+	}
 	_, err := s.db.Exec(`INSERT INTO billing_payments(router_id,secret,period,amount,note) VALUES(?,?,?,?,?)`,
 		routerID, p.Secret, p.Period, p.Amount, p.Note)
 	return err
@@ -262,6 +281,25 @@ func (s *Store) Deferrals(routerID int64) map[string]map[string]bool {
 				out[sc] = map[string]bool{}
 			}
 			out[sc][p] = true
+		}
+	}
+	return out
+}
+
+// PaymentsReceived: pembayaran yang DITERIMA (tanggal bayar) dalam rentang waktu lokal [from, to).
+func (s *Store) PaymentsReceived(routerID int64, from, to time.Time) []Payment {
+	rows, err := s.db.Query(`SELECT id,secret,period,amount,paid_at,note FROM billing_payments
+		WHERE router_id=? AND paid_at>=? AND paid_at<? ORDER BY paid_at DESC, id DESC`,
+		routerID, from.UTC().Format("2006-01-02 15:04:05"), to.UTC().Format("2006-01-02 15:04:05"))
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []Payment
+	for rows.Next() {
+		var p Payment
+		if rows.Scan(&p.ID, &p.Secret, &p.Period, &p.Amount, &p.PaidAt, &p.Note) == nil {
+			out = append(out, p)
 		}
 	}
 	return out

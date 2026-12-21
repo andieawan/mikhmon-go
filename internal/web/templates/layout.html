@@ -105,9 +105,10 @@
   <a href="{{$r}}/loginpage" class="{{if eq $.Active "loginpage"}}on{{end}}">{{icon "lock"}}Halaman Login</a>
   </details>
   </details>
-  <details class="navgrp" data-g="ppp" {{if or (eq $.Active "billing") (eq $.Active "ppp-secrets") (eq $.Active "ppp-active") (eq $.Active "ppp-inactive") (eq $.Active "ppp-profiles")}}open data-cur{{end}}>
+  <details class="navgrp" data-g="ppp" {{if or (eq $.Active "billing") (eq $.Active "ledger") (eq $.Active "ppp-secrets") (eq $.Active "ppp-active") (eq $.Active "ppp-inactive") (eq $.Active "ppp-profiles")}}open data-cur{{end}}>
   <summary class="grp">PPPoE{{icon "chev"}}</summary>
   <a href="{{$r}}/billing" class="{{if eq $.Active "billing"}}on{{end}}">{{icon "receipt"}}Tagihan</a>
+  <a href="{{$r}}/billing/ledger" class="{{if eq $.Active "ledger"}}on{{end}}">{{icon "file"}}Pembukuan</a>
   <a href="{{$r}}/ppp/secrets" class="{{if eq $.Active "ppp-secrets"}}on{{end}}">{{icon "key"}}Secrets</a>
   <a href="{{$r}}/ppp/active" class="{{if eq $.Active "ppp-active"}}on{{end}}">{{icon "activity"}}Aktif</a>
   <a href="{{$r}}/ppp/inactive" class="{{if eq $.Active "ppp-inactive"}}on{{end}}">{{icon "user-x"}}Tidak Aktif</a>

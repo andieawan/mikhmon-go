@@ -81,6 +81,8 @@ func Open(dataDir string) (*Store, error) {
 	for _, q := range []string{ // kolom tambahan versi baru (abaikan jika sudah ada)
 		`ALTER TABLE routers ADD COLUMN wg_ip TEXT NOT NULL DEFAULT ''`,
 		`ALTER TABLE routers ADD COLUMN wg_key_enc TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE billing_customers ADD COLUMN kind TEXT NOT NULL DEFAULT 'ppp'`,
+		`ALTER TABLE billing_customers ADD COLUMN start TEXT NOT NULL DEFAULT ''`,
 	} {
 		if _, err := db.Exec(q); err != nil && !strings.Contains(err.Error(), "duplicate column") {
 			return nil, fmt.Errorf("migrasi: %w", err)

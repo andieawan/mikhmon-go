@@ -96,7 +96,49 @@ func kickPPP(c ros.Client, name string) {
 	}
 }
 
+// hotspotUser mencari akun voucher bulanan di /ip/hotspot/user.
+func hotspotUser(c ros.Client, name string) (ros.Item, error) {
+	l, err := c.Print("/ip/hotspot/user", map[string]string{"name": name}, ".id", "name", "profile", "disabled", "comment")
+	if err != nil {
+		return nil, err
+	}
+	if len(l) == 0 {
+		return nil, fmt.Errorf("user hotspot %s tidak ada di router", name)
+	}
+	return l[0], nil
+}
+
+// setHotspotUser: aktif/nonaktifkan akun voucher bulanan (isolir) dan putuskan sesinya.
+func setHotspotUser(c ros.Client, name string, disabled bool) error {
+	u, err := hotspotUser(c, name)
+	if err != nil {
+		return err
+	}
+	v := "no"
+	if disabled {
+		v = "yes"
+	}
+	if err := c.Set("/ip/hotspot/user", u[".id"], map[string]string{"disabled": v}); err != nil {
+		return err
+	}
+	if disabled {
+		if a, err := c.Print("/ip/hotspot/active", map[string]string{"user": name}, ".id"); err == nil {
+			for _, x := range a {
+				c.Remove("/ip/hotspot/active", x[".id"])
+			}
+		}
+	}
+	return nil
+}
+
 func (s *Server) isolate(c ros.Client, cfg store.BillingConfig, cu *store.Customer) error {
+	if cu.IsHotspot() { // akun voucher: dinonaktifkan
+		if err := setHotspotUser(c, cu.Secret, true); err != nil {
+			return err
+		}
+		cu.Isolated = true
+		return s.st.SaveCustomer(cu)
+	}
 	sec, err := findSecret(c, cu.Secret)
 	if err != nil {
 		return err
@@ -118,6 +160,13 @@ func (s *Server) isolate(c ros.Client, cfg store.BillingConfig, cu *store.Custom
 }
 
 func (s *Server) restore(c ros.Client, cu *store.Customer) error {
+	if cu.IsHotspot() {
+		if err := setHotspotUser(c, cu.Secret, false); err != nil {
+			return err
+		}
+		cu.Isolated = false
+		return s.st.SaveCustomer(cu)
+	}
 	sec, err := findSecret(c, cu.Secret)
 	if err != nil {
 		return err
@@ -237,6 +286,30 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	}
 	cfg := s.st.BillingConfig(rt.ID)
 	custs := s.st.Customers(rt.ID)
+	// akun voucher bulanan (user hotspot) ikut ditampilkan sebagai pelanggan
+	var hsNames []string
+	for n, cu := range custs {
+		if cu.IsHotspot() {
+			hsNames = append(hsNames, n)
+		}
+	}
+	if len(hsNames) > 0 {
+		sort.Strings(hsNames)
+		hsOnline := map[string]bool{}
+		if act, err := c.Print("/ip/hotspot/active", nil, "user"); err == nil {
+			for _, a := range act {
+				hsOnline[a["user"]] = true
+			}
+		}
+		for _, n := range hsNames {
+			it := ros.Item{"name": n, "service": "voucher", "profile": "?", "comment": "user hotspot tidak ditemukan di router"}
+			if u, err := hotspotUser(c, n); err == nil {
+				it = ros.Item{"name": n, "service": "voucher", "profile": u["profile"], "comment": u["comment"], "disabled": u["disabled"]}
+			}
+			secrets = append(secrets, it)
+			online[n] = hsOnline[n]
+		}
+	}
 	paid := s.st.PaidPeriods(rt.ID)
 	def := s.st.Deferrals(rt.ID)
 	now := s.rnow(rt, c)
@@ -334,16 +407,20 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			}
 		}
 		data["PayMonths"] = max(pm, 1)
+		data["Today"] = time.Now().Format("2006-01-02")
 	}
 	if n := q.Get("history"); n != "" {
 		data["HistName"] = n
 		data["History"] = s.st.Payments(rt.ID, n, "")
+		if cu := custs[n]; cu != nil {
+			data["Ledger"] = s.customerLedger(cu, paid[n], def[n], now, cfg.Grace)
+		}
 	}
 	profs, _ := c.Print("/ppp/profile", nil, "name")
 	data["Profiles"] = profs
 	data["WA"] = s.waStatus()
 	data["WALogs"] = s.st.WALogs(rt.ID, 30)
-	s.render(w, r, "billing", &Page{Title: "Tagihan PPPoE", Router: rt, Active: "billing", Data: data})
+	s.render(w, r, "billing", &Page{Title: "Tagihan Pelanggan", Router: rt, Active: "billing", Data: data})
 }
 
 func (s *Server) billingConfigSave(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
@@ -390,6 +467,21 @@ func (s *Server) billingCustomerSave(w http.ResponseWriter, r *http.Request, rt 
 	cu := s.st.Customers(rt.ID)[name]
 	if cu == nil {
 		cu = &store.Customer{RouterID: rt.ID, Secret: name}
+	}
+	if k := r.FormValue("kind"); k == "hotspot" || k == "ppp" {
+		cu.Kind = k
+	}
+	if cu.IsHotspot() {
+		if _, err := hotspotUser(c, name); err != nil {
+			s.flash(r, "Gagal: "+err.Error()+". Tulis username voucher persis seperti di menu User Hotspot.")
+			redirect(w, r, rpath(rt, "/billing"))
+			return
+		}
+	}
+	if st := strings.TrimSpace(r.FormValue("start")); st == "" {
+		cu.Start = ""
+	} else if _, err := time.Parse("2006-01", st); err == nil {
+		cu.Start = st
 	}
 	cu.Fee, _ = strconv.ParseFloat(r.FormValue("fee"), 64)
 	cu.DueDay, _ = strconv.Atoi(r.FormValue("due_day"))
@@ -465,7 +557,11 @@ func firstUnpaid(paid map[string]bool, from string) string {
 
 // recordPayments mencatat pembayaran untuk n bulan berturut-turut mulai `from` (bulan yang sudah lunas dilewati),
 // lalu mengirim SATU tanda terima dan membuka isolir bila bulan ini ikut terbayar.
-func (s *Server) recordPayments(rt *store.Router, c ros.Client, cu *store.Customer, from string, months int, perMonth float64, note string) (payResult, error) {
+func (s *Server) recordPayments(rt *store.Router, c ros.Client, cu *store.Customer, from string, months int, perMonth float64, note string, paidAt ...time.Time) (payResult, error) {
+	at := ""
+	if len(paidAt) > 0 && !paidAt[0].IsZero() {
+		at = paidAt[0].UTC().Format("2006-01-02 15:04:05")
+	}
 	var res payResult
 	paid := s.st.PaidPeriods(rt.ID)[cu.Secret]
 	now := time.Now()
@@ -482,7 +578,7 @@ func (s *Server) recordPayments(rt *store.Router, c ros.Client, cu *store.Custom
 			res.Skipped = append(res.Skipped, p)
 			continue
 		}
-		if err := s.st.AddPayment(rt.ID, store.Payment{Secret: cu.Secret, Period: p, Amount: perMonth, Note: note}); err != nil {
+		if err := s.st.AddPayment(rt.ID, store.Payment{Secret: cu.Secret, Period: p, Amount: perMonth, Note: note, PaidAt: at}); err != nil {
 			return res, err
 		}
 		res.Paid = append(res.Paid, p)
@@ -545,7 +641,13 @@ func (s *Server) billingPay(w http.ResponseWriter, r *http.Request, rt *store.Ro
 		redirect(w, r, rpath(rt, "/billing"))
 		return
 	}
-	res, err := s.recordPayments(rt, c, cu, period, months, amount, r.FormValue("note"))
+	var paidAt time.Time
+	if d := r.FormValue("paid_on"); d != "" {
+		if t, err := time.ParseInLocation("2006-01-02", d, time.Local); err == nil && t.Format("2006-01-02") != time.Now().Format("2006-01-02") {
+			paidAt = t.Add(12 * time.Hour) // pembayaran lama: tanggal asli (jam 12.00)
+		}
+	}
+	res, err := s.recordPayments(rt, c, cu, period, months, amount, r.FormValue("note"), paidAt)
 	if err != nil {
 		s.flash(r, "Gagal: "+err.Error())
 		redirect(w, r, rpath(rt, "/billing"))

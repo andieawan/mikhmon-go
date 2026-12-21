@@ -32,7 +32,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.9.7"
+const Version = "0.9.8"
 
 type Server struct {
 	st       *store.Store
@@ -587,6 +587,7 @@ func (s *Server) Handler() http.Handler {
 	r("POST /billing/customer/delete", s.billingCustomerDelete)
 	r("POST /billing/pay", s.billingPay)
 	r("POST /billing/defer", s.billingDefer)
+	r("GET /billing/ledger", s.billingLedger)
 	r("POST /billing/payment/delete", s.billingPaymentDelete)
 	r("POST /billing/action", s.billingAction)
 	r("POST /billing/wa", s.billingWA)
