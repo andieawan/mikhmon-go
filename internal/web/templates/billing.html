@@ -12,7 +12,7 @@
   <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Secret}}">
   <input type="hidden" name="kind" value="{{if .Kind}}{{.Kind}}{{else}}ppp{{end}}">
   <div><label>Biaya per bulan <input name="fee" type="number" min="0" value="{{printf "%.0f" .Fee}}" required></label>
-  <label>Mulai ditagih (bulan) <input name="start" type="month" value="{{.Start}}"></label>
+  <label>Mulai ditagih (bulan) <input name="start" type="month" value="{{.Start}}"><span class="muted small">Bulan sejak ini yang belum dibayar dihitung tunggakan. Punya tunggakan lama? Isi bulan tunggakan pertama.</span></label>
   <label>Tanggal jatuh tempo (1–31) <input name="due_day" type="number" min="1" max="31" value="{{.DueDay}}"></label></div>
   <div><label>No. WhatsApp <input name="phone" value="{{.Phone}}" placeholder="08xx / 628xx"></label>
   <label>Nama / catatan <input name="note" value="{{.Note}}" placeholder="nama pelanggan untuk pesan WA"></label>
@@ -89,7 +89,7 @@
   <label>Tanggal jatuh tempo (1–31) <input name="due_day" type="number" min="1" max="31" value="10"></label></div>
   <div><label>No. WhatsApp <input name="phone" placeholder="08xx"></label>
   <label>Nama / catatan <input name="note" placeholder="nama pelanggan untuk pesan WA"></label>
-  <label>Mulai ditagih (bulan) <input name="start" type="month"></label>
+  <label>Mulai ditagih (bulan) <input name="start" type="month"><span class="muted small">Bulan sejak ini yang belum dibayar dihitung tunggakan.</span></label>
   <button class="btn primary">{{icon "save"}}Tambahkan</button></div>
 </form>
 <p class="muted small">Isolir untuk akun voucher = user dinonaktifkan dan sesinya diputus; dibuka lagi otomatis setelah lunas.</p>

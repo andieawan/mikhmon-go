@@ -52,10 +52,22 @@ func nextBill(c *store.Customer, paid, def map[string]bool, now time.Time) (peri
 // arrears: tunggakan dari bulan-bulan yang ditunda dan belum dibayar (sebelum bulan `now`).
 func arrears(c *store.Customer, paid, def map[string]bool, now time.Time) (months []string, amount float64) {
 	cur := now.Format("2006-01")
-	for p := range def {
-		if p < cur && !paid[p] {
+	seen := map[string]bool{}
+	add := func(p string) {
+		if p < cur && !paid[p] && !seen[p] {
+			seen[p] = true
 			months = append(months, p)
 			amount += c.Fee
+		}
+	}
+	for p := range def {
+		add(p)
+	}
+	// Tunggakan lama: bulan sejak "Mulai ditagih" yang belum dibayar ikut dihitung,
+	// misalnya pelanggan yang sudah menunggak sebelum aplikasi dipakai.
+	if c.Start != "" && c.Start < cur {
+		for p, i := c.Start, 0; p < cur && i < 120; p, i = addMonths(p, 1), i+1 {
+			add(p)
 		}
 	}
 	sort.Strings(months)
@@ -612,9 +624,14 @@ func (s *Server) recordPayments(rt *store.Router, c ros.Client, cu *store.Custom
 	}
 	// Pelanggan yang punya tunggakan tunda tapi hanya membayar sebagian (mis. 1 dari 2 bulan):
 	// bulan berjalan otomatis ditunda lagi, selama total tunggakan masih dalam batas tunda.
+	// Hanya untuk tunggakan hasil "Tunda" — tunggakan lama (sebelum aplikasi dipakai) tidak memicu tunda otomatis.
 	if cur := now.Format("2006-01"); len(before) > 0 {
 		allPaid, def := s.st.PaidPeriods(rt.ID)[cu.Secret], s.st.Deferrals(rt.ID)[cu.Secret]
-		if !allPaid[cur] && !def[cur] {
+		hadDefer := false
+		for _, p := range before {
+			hadDefer = hadDefer || def[p]
+		}
+		if hadDefer && !allPaid[cur] && !def[cur] {
 			after, _ := arrears(cu, allPaid, def, now)
 			if len(after)+1 <= s.st.BillingConfig(rt.ID).MaxDefer {
 				if s.st.AddDeferral(rt.ID, cu.Secret, cur, "otomatis: bayar sebagian tunggakan") == nil {

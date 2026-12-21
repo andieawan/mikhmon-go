@@ -315,3 +315,23 @@ func TestNextBill(t *testing.T) {
 		t.Fatalf("di muka: %s", p)
 	}
 }
+
+func TestArrearsFromStart(t *testing.T) {
+	now := time.Date(2026, 12, 21, 0, 0, 0, 0, time.Local)
+	cu := &store.Customer{Secret: "x", Fee: 50000, DueDay: 10, Start: "2026-10"}
+	m, a := arrears(cu, nil, nil, now)
+	if len(m) != 2 || a != 100000 {
+		t.Fatalf("tunggakan lama: %v %v", m, a)
+	}
+	p, amt, _ := nextBill(cu, nil, nil, now)
+	if p != "2026-12" || amt != 150000 {
+		t.Fatalf("tagihan: %s %v", p, amt)
+	}
+	m, _ = arrears(cu, map[string]bool{"2026-10": true}, map[string]bool{"2026-11": true}, now)
+	if len(m) != 1 || m[0] != "2026-11" {
+		t.Fatalf("campur tunda: %v", m)
+	}
+	if m, _ := arrears(&store.Customer{Fee: 1}, nil, nil, now); len(m) != 0 {
+		t.Fatal("tanpa Start tidak boleh ada tunggakan lama")
+	}
+}
