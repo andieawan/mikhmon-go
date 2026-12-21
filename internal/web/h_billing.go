@@ -343,7 +343,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	period := now.Format("2006-01")
 	monthName := monthID[now.Month()-1] + " " + strconv.Itoa(now.Year())
 	var rows []billRow
-	var expect, got float64
+	var expect, got, owed float64
 	counts := map[string]int{}
 	for _, sc := range secrets {
 		row := billRow{Name: sc["name"], Profile: sc["profile"], Service: sc["service"], Comment: sc["comment"],
@@ -366,13 +366,17 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 				row.LastPaid = periods[len(periods)-1]
 			}
 			if until := firstUnpaid(paid[cu.Secret], period); until > addMonths(period, 1) {
-				row.PaidUntil = periodName(addMonths(until, -1)) // dibayar di muka sampai bulan ini
+				row.PaidUntil = periodShort(addMonths(until, -1)) // dibayar di muka sampai bulan ini
 			}
 			np, na, nd := nextBill(cu, paid[cu.Secret], def[cu.Secret], now)
-			row.NextName, row.NextAmount, row.NextDue = periodName(np), na, nd.Format("02/01/2006")
+			row.NextName, row.NextAmount, row.NextDue = periodShort(np), na, nd.Format("02/01")
 			if npt, err := time.ParseInLocation("2006-01", np, now.Location()); err == nil {
 				if nam, _ := arrears(cu, paid[cu.Secret], def[cu.Secret], npt); len(nam) > 0 {
-					row.NextArrears = strings.Join(mapNames(nam), ", ")
+					short := make([]string, len(nam))
+					for i, m := range nam {
+						short[i] = periodShort(m)
+					}
+					row.NextArrears = strings.Join(short, ", ")
 				}
 			}
 			am, extra := arrears(cu, paid[cu.Secret], def[cu.Secret], now)
@@ -382,6 +386,9 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			}
 			if cu.Active && st != "ditunda" {
 				expect += row.Bill
+			}
+			if cu.Active && st != "lunas" && st != "nonaktif" {
+				owed += row.Bill // termasuk bulan yang ditunda & tunggakan
 			}
 			if st != "lunas" && st != "nonaktif" && st != "ditunda" {
 				row.WA = waLink(cu.Phone, cfg.WATemplate, sc["name"], monthName, fmtMoney(rt.Currency, row.Bill), due.Format("02/01/2006"))
@@ -419,7 +426,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 		}
 		rows = vis
 	}
-	data := map[string]any{"Rows": rows, "ShowAll": showAll, "Offline": offline, "Cfg": cfg, "Period": period, "Month": monthName, "Expect": expect, "Got": got,
+	data := map[string]any{"Rows": rows, "ShowAll": showAll, "Offline": offline, "Cfg": cfg, "Period": period, "Month": monthName, "Expect": expect, "Got": got, "Owed": owed,
 		"Counts": counts, "Charts": string(charts), "Profiles": nil}
 	if n := q.Get("edit"); n != "" {
 		cu := custs[n]
@@ -568,6 +575,15 @@ func periodName(p string) string {
 		return p
 	}
 	return monthID[t.Month()-1] + " " + strconv.Itoa(t.Year())
+}
+
+// periodShort: "Jan 2027" — untuk kolom tabel yang sempit.
+func periodShort(p string) string {
+	t, err := time.Parse("2006-01", p)
+	if err != nil {
+		return p
+	}
+	return monthID[t.Month()-1][:3] + " " + strconv.Itoa(t.Year())
 }
 
 // periodRange: "Januari 2027" atau "Januari 2027 – April 2027".

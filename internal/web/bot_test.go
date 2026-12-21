@@ -89,7 +89,7 @@ func TestPrepayment(t *testing.T) {
 	}
 	resp0, _ := cl.Get(base + "/r/1/billing?semua=1")
 	b0, _ := io.ReadAll(resp0.Body)
-	if !strings.Contains(string(b0), "lunas s/d Maret 2027") {
+	if !strings.Contains(string(b0), "s/d Mar 2027") {
 		t.Fatal("tanda lunas di muka tidak tampil")
 	}
 	// bulan yang sudah lunas dilewati

@@ -250,3 +250,5 @@ ol.steps{padding-left:18px;margin:0}ol.steps li{margin:6px 0}
 .navgrp>summary.grp .i{margin-left:auto;width:13px;height:13px;transition:transform .15s}
 .navgrp[open]>summary.grp .i{transform:rotate(180deg)}
 .b-ditunda{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)}
+.t-ok{color:var(--ok);font-weight:600}.t-warn{color:var(--warn)}.nextbill{white-space:nowrap;line-height:1.45}
+.tile small{display:block;font-size:12px;opacity:.85;margin-top:2px}
