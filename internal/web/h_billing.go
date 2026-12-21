@@ -283,6 +283,7 @@ type billRow struct {
 	NextAmount                      float64 // termasuk tunggakan yang ditunda
 	NextArrears                     string  // bulan tunggakan yang ikut ditagih
 	Short                           float64 // kekurangan bayar bulan ini
+	LastPaidAt, LastPaidFor         string  // tanggal bayar terakhir & untuk bulan apa
 	WA                              string
 }
 
@@ -345,6 +346,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	monthName := monthID[now.Month()-1] + " " + strconv.Itoa(now.Year())
 	var rows []billRow
 	var expect, got, owed float64
+	lastPay := s.st.LastPayments(rt.ID)
 	paidNow := map[string]float64{} // jumlah dibayar per pelanggan untuk periode ini
 	for _, p := range s.st.Payments(rt.ID, "", period) {
 		got += p.Amount
@@ -369,6 +371,12 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			sort.Strings(periods)
 			if len(periods) > 0 {
 				row.LastPaid = periods[len(periods)-1]
+			}
+			if lp, ok := lastPay[cu.Secret]; ok {
+				if t := paidLocal(lp.PaidAt); !t.IsZero() {
+					row.LastPaidAt = t.In(now.Location()).Format("02/01/2006")
+				}
+				row.LastPaidFor = periodShort(lp.Period)
 			}
 			if until := firstUnpaid(paid[cu.Secret], period); until > addMonths(period, 1) {
 				row.PaidUntil = periodShort(addMonths(until, -1)) // dibayar di muka sampai bulan ini

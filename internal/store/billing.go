@@ -181,6 +181,24 @@ func (s *Store) PaidPeriods(routerID int64) map[string]map[string]bool {
 	return out
 }
 
+// LastPayments: pembayaran terakhir (menurut tanggal bayar) per pelanggan.
+func (s *Store) LastPayments(routerID int64) map[string]Payment {
+	out := map[string]Payment{}
+	rows, err := s.db.Query(`SELECT id,secret,period,amount,paid_at,note FROM billing_payments
+		WHERE router_id=? ORDER BY paid_at ASC, period ASC, id ASC`, routerID)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var p Payment
+		if rows.Scan(&p.ID, &p.Secret, &p.Period, &p.Amount, &p.PaidAt, &p.Note) == nil {
+			out[p.Secret] = p // baris terakhir = paling baru
+		}
+	}
+	return out
+}
+
 // MonthlyBillingIncome: period -> total pembayaran.
 func (s *Store) MonthlyBillingIncome(routerID int64) map[string]float64 {
 	out := map[string]float64{}
