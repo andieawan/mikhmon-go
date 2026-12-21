@@ -294,3 +294,24 @@ func TestPartialPayRollsOver(t *testing.T) {
 		t.Fatalf("melewati batas tunda: %q", got)
 	}
 }
+
+func TestNextBill(t *testing.T) {
+	cu := &store.Customer{Secret: "x", Fee: 50000, DueDay: 10}
+	now := time.Date(2026, 12, 21, 0, 0, 0, 0, time.Local)
+	p, a, d := nextBill(cu, map[string]bool{"2026-12": true}, nil, now) // lunas -> Januari
+	if p != "2027-01" || a != 50000 || d.Format("02/01") != "10/01" {
+		t.Fatalf("lunas: %s %v %v", p, a, d)
+	}
+	p, a, _ = nextBill(cu, nil, map[string]bool{"2026-12": true}, now) // ditunda -> Januari dobel
+	if p != "2027-01" || a != 100000 {
+		t.Fatalf("ditunda: %s %v", p, a)
+	}
+	p, a, _ = nextBill(cu, nil, nil, now) // belum bayar -> bulan ini
+	if p != "2026-12" || a != 50000 {
+		t.Fatalf("belum: %s %v", p, a)
+	}
+	p, _, _ = nextBill(cu, map[string]bool{"2026-12": true, "2027-01": true, "2027-02": true}, nil, now) // bayar di muka
+	if p != "2027-03" {
+		t.Fatalf("di muka: %s", p)
+	}
+}

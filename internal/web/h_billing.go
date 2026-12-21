@@ -37,6 +37,18 @@ func mapNames(ps []string) []string {
 	return out
 }
 
+// nextBill: tagihan berikutnya yang harus dibayar — bulan pertama mulai bulan ini yang belum lunas
+// dan tidak ditunda; nominalnya ditambah tunggakan bulan-bulan yang ditunda sebelumnya.
+func nextBill(c *store.Customer, paid, def map[string]bool, now time.Time) (period string, amount float64, due time.Time) {
+	period = now.Format("2006-01")
+	for i := 0; i < 36 && (paid[period] || def[period]); i++ {
+		period = addMonths(period, 1)
+	}
+	pt, _ := time.ParseInLocation("2006-01", period, now.Location())
+	b := billFor(c, paid, def, pt)
+	return period, b.Fee, dueDate(pt, c.DueDay)
+}
+
 // arrears: tunggakan dari bulan-bulan yang ditunda dan belum dibayar (sebelum bulan `now`).
 func arrears(c *store.Customer, paid, def map[string]bool, now time.Time) (months []string, amount float64) {
 	cur := now.Format("2006-01")
@@ -255,6 +267,9 @@ type billRow struct {
 	Arrears                         string  // bulan yang ditunda & belum dibayar, mis. "November 2026"
 	Deferred                        bool    // bulan ini ditunda
 	ArrearsN                        int     // jumlah bulan tunggakan tunda
+	NextName, NextDue               string  // tagihan berikutnya: bulan & jatuh tempo
+	NextAmount                      float64 // termasuk tunggakan yang ditunda
+	NextArrears                     string  // bulan tunggakan yang ikut ditagih
 	WA                              string
 }
 
@@ -340,6 +355,13 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			}
 			if until := firstUnpaid(paid[cu.Secret], period); until > addMonths(period, 1) {
 				row.PaidUntil = periodName(addMonths(until, -1)) // dibayar di muka sampai bulan ini
+			}
+			np, na, nd := nextBill(cu, paid[cu.Secret], def[cu.Secret], now)
+			row.NextName, row.NextAmount, row.NextDue = periodName(np), na, nd.Format("02/01/2006")
+			if npt, err := time.ParseInLocation("2006-01", np, now.Location()); err == nil {
+				if nam, _ := arrears(cu, paid[cu.Secret], def[cu.Secret], npt); len(nam) > 0 {
+					row.NextArrears = strings.Join(mapNames(nam), ", ")
+				}
 			}
 			am, extra := arrears(cu, paid[cu.Secret], def[cu.Secret], now)
 			row.Bill, row.Arrears, row.Deferred, row.ArrearsN = cu.Fee+extra, periodRange(am), st == "ditunda", len(am)

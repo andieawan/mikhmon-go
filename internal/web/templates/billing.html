@@ -102,11 +102,12 @@
     <input class="tfilter" placeholder="Cari…" oninput="filterTable(this)">
     {{if $d.ShowAll}}<a class="btn sm" href="{{$r}}/billing">Hanya yang online</a>{{else if $d.Offline}}<a class="btn sm" href="{{$r}}/billing?semua=1">Tampilkan offline ({{$d.Offline}})</a>{{end}}</div>
   <div class="scroll"><table class="tbl">
-  <thead><tr><th>Pelanggan</th><th>Profile</th><th>Online</th><th>Biaya</th><th>Jatuh tempo</th><th>Status</th><th>Terakhir bayar</th><th></th></tr></thead>
+  <thead><tr><th>Pelanggan</th><th>Profile</th><th>Online</th><th>Biaya/bln</th><th>Tagihan berikutnya</th><th>Status</th><th>Terakhir bayar</th><th></th></tr></thead>
   <tbody>{{range $d.Rows}}<tr class="{{if .Disabled}}dis{{end}}">
     <td><b>{{.Name}}</b>{{with .Comment}}<br><span class="muted small">{{.}}</span>{{end}}</td><td>{{.Profile}}{{if eq .Service "voucher"}} <span class="badge b-ditunda">voucher</span>{{end}}</td><td><span class="badge {{if .Online}}b-lunas{{else}}b-nonaktif{{end}}">{{if .Online}}online{{else}}offline{{end}}</span></td>
     {{if .Cust}}
-    <td class="num">{{money $cur .Bill}}{{with .Arrears}}<br><span class="muted small" title="Tagihan bulan yang ditunda">+ tunggakan {{.}}</span>{{end}}</td><td>{{.Due}}</td>
+    <td class="num">{{money $cur .Cust.Fee}}</td>
+    <td><b>{{money $cur .NextAmount}}</b> <span class="muted small">· {{.NextName}}</span><br><span class="muted small">jatuh tempo {{.NextDue}}{{with .NextArrears}} · termasuk {{.}}{{end}}</span></td>
     <td><span class="badge b-{{.Status}}">{{if eq .Status "lunas"}}Lunas{{else if eq .Status "ditunda"}}Ditunda{{else if eq .Status "belum"}}Belum bayar{{else if eq .Status "telat"}}Telat{{else if eq .Status "lewat"}}Lewat toleransi{{else if eq .Status "isolir"}}Diisolir{{else}}Nonaktif{{end}}</span></td>
     <td>{{.LastPaid}}{{with .PaidUntil}}<br><span class="badge b-lunas" title="Sudah dibayar di muka">lunas s/d {{.}}</span>{{end}}</td>
     <td class="nowrap"><a class="btn sm primary" href="{{$r}}/billing?pay={{.Name}}">Bayar</a>
