@@ -336,6 +336,7 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 	}
 	var total float64
 	byProfile := map[string]float64{}
+	profCount := map[string]int{}
 	now := s.rnow(rt, c)
 	// grafik harian bulan terpilih
 	mt, ok := ros.ParseRosDate(month[:3] + "/01/" + month[3:])
@@ -350,8 +351,34 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 	for _, sl := range list {
 		total += sl.Price
 		byProfile[sl.Profile] += sl.Price
+		profCount[sl.Profile]++
 		if !sl.When.IsZero() && sl.When.Day() <= days {
 			daily.Values[sl.When.Day()-1] += sl.Price
+		}
+	}
+	// tagihan (PPPoE & voucher bulanan) yang diterima pada bulan/hari terpilih, menurut tanggal bayar
+	loc := now.Location()
+	from := time.Date(mt.Year(), mt.Month(), 1, 0, 0, 0, 0, loc)
+	to := from.AddDate(0, 1, 0)
+	if d, err := time.ParseInLocation("2006-01-02", day, loc); err == nil {
+		from, to = d, d.AddDate(0, 0, 1)
+	}
+	hotspot := map[string]bool{}
+	for _, cu := range s.st.Customers(rt.ID) {
+		hotspot[cu.Secret] = cu.IsHotspot()
+	}
+	var billPPP, billVM float64
+	var billPPPn, billVMn int
+	for _, p := range s.st.PaymentsReceived(rt.ID, from, to) {
+		if hotspot[p.Secret] {
+			billVM += p.Amount
+			billVMn++
+		} else {
+			billPPP += p.Amount
+			billPPPn++
+		}
+		if t := paidLocal(p.PaidAt).In(loc); !t.IsZero() && t.Day() <= days {
+			daily.Values[t.Day()-1] += p.Amount
 		}
 	}
 	var months, owners []string
@@ -372,7 +399,14 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 	for _, m := range owners {
 		months = append([]string{m}, months...)
 		monthly.Labels = append(monthly.Labels, m[:3]+m[5:])
-		monthly.Values = append(monthly.Values, totals[m])
+		v := totals[m]
+		if mtm, ok := ros.ParseRosDate(m[:3] + "/01/" + m[3:]); ok {
+			f := time.Date(mtm.Year(), mtm.Month(), 1, 0, 0, 0, 0, loc)
+			for _, p := range s.st.PaymentsReceived(rt.ID, f, f.AddDate(0, 1, 0)) {
+				v += p.Amount
+			}
+		}
+		monthly.Values = append(monthly.Values, v)
 	}
 	prof := chartData{}
 	keys := make([]string, 0, len(byProfile))
@@ -380,13 +414,21 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 		keys = append(keys, k)
 	}
 	sort.Slice(keys, func(i, j int) bool { return byProfile[keys[i]] > byProfile[keys[j]] })
+	type profRow struct {
+		Name   string
+		Count  int
+		Amount float64
+	}
+	var profRows []profRow
 	for _, k := range keys {
 		prof.Labels = append(prof.Labels, k)
 		prof.Values = append(prof.Values, byProfile[k])
+		profRows = append(profRows, profRow{k, profCount[k], byProfile[k]})
 	}
 	charts, _ := json.Marshal(map[string]any{"daily": daily, "monthly": monthly, "profile": prof, "currency": rt.Currency})
 	s.render(w, r, "report", &Page{Title: "Laporan Penjualan", Router: rt, Active: "report", Data: map[string]any{
-		"Sales": list, "Total": total, "Month": month, "Months": s.withArchiveMonths(rt, months), "Day": day, "ByProfile": byProfile,
+		"Sales": list, "Total": total, "Month": month, "Months": s.withArchiveMonths(rt, months), "Day": day, "ByProfile": byProfile, "ProfRows": profRows,
+		"BillPPP": billPPP, "BillVM": billVM, "BillPPPn": billPPPn, "BillVMn": billVMn, "Grand": total + billPPP + billVM,
 		"Archive": s.archiveInfo(rt), "Pending": pending,
 		"Charts": string(charts),
 	}})
