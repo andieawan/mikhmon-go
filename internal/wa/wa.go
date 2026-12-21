@@ -47,6 +47,11 @@ type Manager struct {
 	MinGap   time.Duration // jeda minimum antar pesan
 	MaxGap   time.Duration
 	onWA     map[string]bool
+
+	// OnMessage dipanggil untuk setiap pesan teks pribadi yang masuk (bukan grup, bukan dari diri sendiri).
+	// from = nomor pengirim (62xxx); balasan non-kosong dikirim ke chat yang sama.
+	OnMessage func(from, text string) string
+	rate      map[string][]time.Time
 }
 
 func init() {
@@ -113,6 +118,8 @@ func (m *Manager) onEvent(evt any) {
 		m.set(func(s *Status) { s.State, s.Error = "error", "Nomor diblokir sementara oleh WhatsApp: "+e.String() })
 	case *events.ConnectFailure:
 		m.set(func(s *Status) { s.State, s.Error = "error", fmt.Sprintf("Gagal terhubung: %v", e.Reason) })
+	case *events.Message:
+		go m.handleMessage(e)
 	case *events.Disconnected:
 		m.set(func(s *Status) {
 			if s.State == "connected" {
@@ -120,6 +127,94 @@ func (m *Manager) onEvent(evt any) {
 			}
 		})
 	}
+}
+
+// SetHandler memasang pengolah pesan masuk (bot perintah).
+func (m *Manager) SetHandler(f func(from, text string) string) {
+	m.mu.Lock()
+	m.OnMessage = f
+	m.mu.Unlock()
+}
+
+func msgText(e *events.Message) string {
+	msg := e.Message
+	if msg == nil {
+		return ""
+	}
+	if t := msg.GetConversation(); t != "" {
+		return t
+	}
+	return msg.GetExtendedTextMessage().GetText()
+}
+
+// senderPhone: nomor telepon pengirim; WhatsApp kini sering memakai alamat LID (bukan nomor).
+func (m *Manager) senderPhone(e *events.Message) string {
+	snd := e.Info.Sender
+	if snd.Server == types.DefaultUserServer {
+		return snd.User
+	}
+	if alt := e.Info.SenderAlt; !alt.IsEmpty() && alt.Server == types.DefaultUserServer {
+		return alt.User
+	}
+	if snd.Server == types.HiddenUserServer {
+		m.mu.Lock()
+		cl := m.client
+		m.mu.Unlock()
+		if pn, err := cl.Store.LIDs.GetPNForLID(context.Background(), snd.ToNonAD()); err == nil && !pn.IsEmpty() {
+			return pn.User
+		}
+	}
+	return ""
+}
+
+// allow: maksimal 8 pesan per menit per pengirim (cegah banjir/loop dengan bot lain).
+func (m *Manager) allow(from string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.rate == nil {
+		m.rate = map[string][]time.Time{}
+	}
+	var keep []time.Time
+	for _, t := range m.rate[from] {
+		if time.Since(t) < time.Minute {
+			keep = append(keep, t)
+		}
+	}
+	if len(keep) >= 8 {
+		m.rate[from] = keep
+		return false
+	}
+	m.rate[from] = append(keep, time.Now())
+	return true
+}
+
+func (m *Manager) handleMessage(e *events.Message) {
+	m.mu.Lock()
+	handler := m.OnMessage
+	m.mu.Unlock()
+	if handler == nil || e.Info.IsFromMe || e.Info.IsGroup || e.Info.Chat.Server == types.BroadcastServer ||
+		time.Since(e.Info.Timestamp) > 3*time.Minute { // abaikan pesan lama yang tersinkron saat baru tersambung
+		return
+	}
+	text := strings.TrimSpace(msgText(e))
+	from := m.senderPhone(e)
+	if text == "" || from == "" || !m.allow(from) {
+		return
+	}
+	reply := handler(from, text)
+	if reply == "" {
+		return
+	}
+	m.mu.Lock()
+	cl := m.client
+	m.mu.Unlock()
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cl.MarkRead(ctx, []types.MessageID{e.Info.ID}, time.Now(), e.Info.Chat, e.Info.Sender)
+	cl.SendChatPresence(ctx, e.Info.Chat, types.ChatPresenceComposing, types.ChatPresenceMediaText)
+	time.Sleep(time.Duration(800+rand.IntN(1500)) * time.Millisecond) // terlihat seperti mengetik
+	cl.SendChatPresence(ctx, e.Info.Chat, types.ChatPresencePaused, types.ChatPresenceMediaText)
+	cl.SendMessage(ctx, e.Info.Chat, &waE2E.Message{Conversation: proto.String(reply)})
 }
 
 // reset menghapus sesi lokal lalu menyiapkan perangkat baru (perlu scan ulang).

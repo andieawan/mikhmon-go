@@ -49,3 +49,22 @@ func (s *Store) SaveAlertConfig(routerID int64, c AlertConfig) error {
 	b, _ := json.Marshal(c)
 	return s.SetSetting(fmt.Sprintf("alert:%d", routerID), string(b))
 }
+
+// BotConfig: balasan otomatis WhatsApp (kirim perintah ke nomor WA aplikasi, router menjawab).
+type BotConfig struct {
+	Enabled   bool   `json:"enabled"`
+	Admins    string `json:"admins"`    // nomor yang boleh memakai perintah admin
+	Customers bool   `json:"customers"` // pelanggan (nomor di Tagihan) boleh cek tagihan/status sendiri
+	Reboot    bool   `json:"reboot"`    // izinkan perintah reboot via WA
+}
+
+func (s *Store) BotConfig() BotConfig {
+	c := BotConfig{Customers: true}
+	json.Unmarshal([]byte(s.Setting("bot", "{}")), &c)
+	return c
+}
+
+func (s *Store) SaveBotConfig(c BotConfig) error {
+	b, _ := json.Marshal(c)
+	return s.SetSetting("bot", string(b))
+}

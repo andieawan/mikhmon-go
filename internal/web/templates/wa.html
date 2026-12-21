@@ -33,6 +33,21 @@
     hindari kirim massal ke nomor yang tidak menyimpan kontak Anda. Aplikasi memberi jeda 6–15 detik antar pesan untuk mengurangi risiko diblokir.</div>
 </div>
 </div>
+<form method="post" action="/wa/bot" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">{{$b := $d.Bot}}
+  <h3>{{icon "activity"}} Bot WhatsApp — kirim perintah, router menjawab</h3>
+  <p class="muted small">Kirim pesan ke nomor WA yang tertaut di atas{{with $s.Phone}} (+{{.}}){{end}} dari nomor lain, misalnya <code>status</code>, <code>ppp</code>, <code>cek budi</code>, <code>voucher Rp1000 5</code>. Ketik <code>menu</code> untuk daftar lengkap. Nomor lain yang tidak terdaftar tidak dibalas.</p>
+  <label class="chk"><input type="checkbox" name="enabled" {{if $b.Enabled}}checked{{end}}> <b>Aktifkan bot</b></label>
+  <div class="cols astart">
+    <div><label>Nomor admin (boleh semua perintah)<textarea name="admins" rows="3" placeholder="0812xxxx, 0857xxxx">{{$b.Admins}}</textarea></label>
+      <label class="chk"><input type="checkbox" name="reboot" {{if $b.Reboot}}checked{{end}}> Izinkan perintah <b>reboot</b> (tetap minta konfirmasi "reboot ya")</label></div>
+    <div><label class="chk"><input type="checkbox" name="customers" {{if $b.Customers}}checked{{end}}> Pelanggan boleh bertanya</label>
+      <p class="muted small">Nomor pelanggan di menu Tagihan bisa mengirim <code>tagihan</code> (cek tagihan sendiri) dan <code>status</code> (cek koneksi sendiri). Mereka tidak bisa melihat data pelanggan lain.</p></div>
+  </div>
+  <div class="btngroup"><button class="btn primary">{{icon "save"}}Simpan</button></div>
+  <details class="adv"><summary class="muted small">Daftar perintah admin</summary><pre class="code">status · ppp · cek &lt;nama&gt; · aktif · voucher &lt;profile&gt; [jumlah] · penjualan · tagihan
+bayar &lt;nama&gt; [nominal] · kick &lt;nama&gt; · reboot · router · pakai &lt;nama router&gt; · menu</pre></details>
+</form>
 <div class="card"><h3>{{icon "file"}} Log pesan terakhir</h3>
   <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Router</th><th>Pelanggan</th><th>Jenis</th><th>Nomor</th><th>Status</th></tr></thead><tbody>
   {{range $d.Logs}}<tr><td class="nowrap">{{.At}}</td><td>{{index $d.Names .RouterID}}</td><td>{{.Secret}}</td><td>{{.Kind}}</td><td>{{.Phone}}</td>

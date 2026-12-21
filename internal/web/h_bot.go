@@ -1,0 +1,502 @@
+package web
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"mikhmon-go/internal/ros"
+	"mikhmon-go/internal/store"
+	"mikhmon-go/internal/wa"
+)
+
+// ---------- bot WhatsApp: kirim perintah ke nomor WA aplikasi, router menjawab ----------
+
+type botState struct {
+	mu       sync.Mutex
+	router   map[string]int64     // router pilihan tiap pengirim
+	rebootAt map[string]time.Time // menunggu konfirmasi reboot
+}
+
+const botAdminMenu = `🤖 *Mikhmon-Go — perintah admin*
+• *status* — kondisi router
+• *ppp* — PPPoE online & yang putus
+• *cek <nama>* — detail user PPPoE/hotspot
+• *aktif* — user hotspot yang sedang online
+• *voucher <profile> [jumlah]* — buat voucher (maks 20)
+• *penjualan* — pendapatan voucher
+• *tagihan* — pelanggan belum bayar
+• *bayar <nama> [nominal]* — catat pembayaran bulan ini
+• *kick <nama>* — putuskan sesi hotspot/PPPoE
+• *reboot* — restart router (perlu konfirmasi)
+• *router* / *pakai <nama router>* — pilih router`
+
+const botCustMenu = `🤖 *Layanan otomatis*
+• *tagihan* — cek tagihan internet Anda
+• *status* — cek koneksi internet Anda`
+
+func (s *Server) botRouterFor(from string, routers []*store.Router) *store.Router {
+	s.bot.mu.Lock()
+	id := s.bot.router[from]
+	s.bot.mu.Unlock()
+	for _, rt := range routers {
+		if rt.ID == id {
+			return rt
+		}
+	}
+	if len(routers) > 0 {
+		return routers[0]
+	}
+	return nil
+}
+
+func isAdmin(cfg store.BotConfig, from string) bool {
+	for _, p := range splitList(cfg.Admins) {
+		if wa.NormalizePhone(p) == from {
+			return true
+		}
+	}
+	return false
+}
+
+// botCustomer mencari pelanggan Tagihan dengan nomor ini (di semua router).
+func (s *Server) botCustomer(from string, routers []*store.Router) (*store.Router, *store.Customer) {
+	for _, rt := range routers {
+		for _, cu := range s.st.Customers(rt.ID) {
+			if cu.Active && cu.Phone != "" && wa.NormalizePhone(cu.Phone) == from {
+				return rt, cu
+			}
+		}
+	}
+	return nil, nil
+}
+
+// handleBot: titik masuk dari wa.Manager. Pengirim tak dikenal tidak dibalas.
+func (s *Server) handleBot(from, text string) string {
+	cfg := s.st.BotConfig()
+	if !cfg.Enabled {
+		return ""
+	}
+	routers, _ := s.st.Routers()
+	f := strings.Fields(strings.TrimLeft(strings.TrimSpace(text), "/!#."))
+	if len(f) == 0 {
+		return ""
+	}
+	cmd, args := strings.ToLower(f[0]), f[1:]
+	var reply string
+	switch {
+	case isAdmin(cfg, from):
+		reply = s.botAdmin(cfg, from, cmd, args, routers)
+	case cfg.Customers:
+		if rt, cu := s.botCustomer(from, routers); cu != nil {
+			reply = s.botCust(rt, cu, cmd)
+		}
+	}
+	if reply != "" {
+		s.logWA(0, "", "", "bot:"+cmd, from, nil)
+	}
+	return reply
+}
+
+func (s *Server) botCust(rt *store.Router, cu *store.Customer, cmd string) string {
+	switch cmd {
+	case "tagihan", "bayar", "cek":
+		cfg := s.st.BillingConfig(rt.ID)
+		now := time.Now()
+		if c, rel, err := s.pool.acquire(rt); err == nil {
+			now = s.rnow(rt, c)
+			rel()
+		}
+		paid := s.st.PaidPeriods(rt.ID)[cu.Secret]
+		st, _ := billStatus(cu, paid, now, cfg.Grace)
+		due := dueDate(now, cu.DueDay)
+		bulan := monthID[now.Month()-1] + " " + strconv.Itoa(now.Year())
+		if st == "lunas" {
+			return fmt.Sprintf("Halo %s, tagihan internet bulan %s sudah *LUNAS*. Terima kasih 🙏", custName(cu), bulan)
+		}
+		msg := fmt.Sprintf("Halo %s, tagihan internet bulan %s sebesar *%s*, jatuh tempo %s.", custName(cu), bulan, fmtMoney(rt.Currency, cu.Fee), due.Format("02/01/2006"))
+		if st == "lewat" {
+			msg += " Tagihan sudah *lewat jatuh tempo*."
+		}
+		return msg
+	case "status", "koneksi", "internet":
+		c, rel, err := s.pool.acquire(rt)
+		if err != nil {
+			return "Maaf, sistem sedang tidak bisa memeriksa jaringan. Teknisi kami sudah dikabari otomatis jika ada gangguan."
+		}
+		defer rel()
+		act, _ := c.Print("/ppp/active", map[string]string{"name": cu.Secret}, "uptime", "address")
+		if len(act) > 0 {
+			return fmt.Sprintf("✅ Koneksi internet %s *tersambung* sejak %s yang lalu.", custName(cu), act[0]["uptime"])
+		}
+		return fmt.Sprintf("⚠️ Koneksi internet %s saat ini *tidak tersambung* ke server. Coba matikan-nyalakan modem/router di rumah 1 menit. Jika masih terputus, balas pesan ini.", custName(cu))
+	case "menu", "help", "bantuan", "halo", "hai", "p":
+		return botCustMenu
+	}
+	return ""
+}
+
+func (s *Server) botAdmin(cfg store.BotConfig, from, cmd string, args []string, routers []*store.Router) string {
+	switch cmd {
+	case "menu", "help", "bantuan", "?":
+		return botAdminMenu
+	case "router", "routers":
+		cur := s.botRouterFor(from, routers)
+		var b strings.Builder
+		b.WriteString("📡 *Router terdaftar*\n")
+		for _, rt := range routers {
+			mark := "•"
+			if cur != nil && rt.ID == cur.ID {
+				mark = "▶"
+			}
+			fmt.Fprintf(&b, "%s %s\n", mark, rt.Session)
+		}
+		b.WriteString("Ganti dengan: *pakai <nama>*")
+		return b.String()
+	case "pakai", "use":
+		if len(args) == 0 {
+			return "Contoh: *pakai rizky*"
+		}
+		for _, rt := range routers {
+			if strings.EqualFold(rt.Session, args[0]) {
+				s.bot.mu.Lock()
+				s.bot.router[from] = rt.ID
+				s.bot.mu.Unlock()
+				return "✅ Router aktif: *" + rt.Session + "*"
+			}
+		}
+		return "Router tidak ditemukan. Ketik *router* untuk daftar."
+	}
+	rt := s.botRouterFor(from, routers)
+	if rt == nil {
+		return "Belum ada router terdaftar di Mikhmon-Go."
+	}
+	c, rel, err := s.pool.acquire(rt)
+	if err != nil {
+		return fmt.Sprintf("🔴 Router *%s* tidak bisa dihubungi: %v", rt.Session, err)
+	}
+	defer rel()
+	head := ""
+	if len(routers) > 1 {
+		head = "[" + rt.Session + "] "
+	}
+	out := s.botAdminCmd(cfg, from, rt, c, cmd, args)
+	if out == "" {
+		return "Perintah tidak dikenal. Ketik *menu*."
+	}
+	return head + out
+}
+
+func (s *Server) botAdminCmd(cfg store.BotConfig, from string, rt *store.Router, c ros.Client, cmd string, args []string) string {
+	arg := strings.Join(args, " ")
+	switch cmd {
+	case "status", "info":
+		st, err := s.collectStats(rt, c)
+		if err != nil {
+			return "Gagal membaca status: " + err.Error()
+		}
+		return fmt.Sprintf("📡 *%s* (%s, RouterOS %s)\n• Uptime: %s\n• CPU: %s%% · RAM bebas: %s\n• Hotspot aktif: %d dari %d user\n• PPPoE online: %d dari %d\n• Voucher hari ini: %d (%s) · bulan ini: %s",
+			rt.Session, st.Board, st.Version, st.Uptime, st.CPU, st.FreeMem, st.HSActive, st.HSUsers, st.PPPActive, st.PPPSecrets,
+			st.SoldToday, fmtMoney(rt.Currency, st.IncomeToday), fmtMoney(rt.Currency, st.IncomeMonth))
+
+	case "ppp", "pppoe":
+		sec, err := c.Print("/ppp/secret", nil, "name", "disabled")
+		if err != nil {
+			return "Gagal: " + err.Error()
+		}
+		act, _ := c.Print("/ppp/active", nil, "name")
+		on := map[string]bool{}
+		for _, a := range act {
+			on[a["name"]] = true
+		}
+		var off []string
+		total := 0
+		for _, x := range sec {
+			if x["disabled"] == "true" {
+				continue
+			}
+			total++
+			if !on[x["name"]] {
+				off = append(off, x["name"])
+			}
+		}
+		msg := fmt.Sprintf("🌐 PPPoE online *%d* dari %d.", total-len(off), total)
+		if len(off) > 0 {
+			msg += "\nTidak tersambung: " + names(off)
+		}
+		if m := s.monState(rt.ID); len(m.ppp) > 0 {
+			var dl []string
+			for n, tr := range m.ppp {
+				dl = append(dl, n+" "+durID(time.Since(tr.DownAt)))
+			}
+			msg += "\nPutus sejak dipantau: " + names(dl)
+		}
+		return msg
+
+	case "cek":
+		if arg == "" {
+			return "Contoh: *cek budi*"
+		}
+		return s.botCheckUser(rt, c, args[0])
+
+	case "aktif", "online":
+		act, err := c.Print("/ip/hotspot/active", nil, "user", "address", "uptime")
+		if err != nil {
+			return "Gagal: " + err.Error()
+		}
+		if len(act) == 0 {
+			return "Tidak ada user hotspot yang online."
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "📶 Hotspot online: *%d*\n", len(act))
+		for i, a := range act {
+			if i == 25 {
+				fmt.Fprintf(&b, "… dan %d lainnya", len(act)-25)
+				break
+			}
+			fmt.Fprintf(&b, "• %s — %s (%s)\n", a["user"], a["address"], a["uptime"])
+		}
+		return strings.TrimRight(b.String(), "\n")
+
+	case "voucher", "vc":
+		return s.botVoucher(rt, c, args)
+
+	case "penjualan", "laporan", "jual":
+		st, err := s.collectStats(rt, c)
+		if err != nil {
+			return "Gagal: " + err.Error()
+		}
+		return fmt.Sprintf("💰 *Penjualan voucher %s*\n• Hari ini: %d voucher, %s\n• Bulan ini: %d voucher, %s",
+			rt.Session, st.SoldToday, fmtMoney(rt.Currency, st.IncomeToday), st.SoldMonth, fmtMoney(rt.Currency, st.IncomeMonth))
+
+	case "tagihan":
+		cust := s.st.Customers(rt.ID)
+		if len(cust) == 0 {
+			return "Belum ada pelanggan di menu Tagihan."
+		}
+		bc := s.st.BillingConfig(rt.ID)
+		now := s.rnow(rt, c)
+		paid := s.st.PaidPeriods(rt.ID)
+		var late, unpaid []string
+		var sum float64
+		for _, cu := range cust {
+			if !cu.Active {
+				continue
+			}
+			switch st, _ := billStatus(cu, paid[cu.Secret], now, bc.Grace); st {
+			case "lunas":
+			case "lewat":
+				late = append(late, cu.Secret)
+				sum += cu.Fee
+			default:
+				unpaid = append(unpaid, cu.Secret)
+				sum += cu.Fee
+			}
+		}
+		if len(late)+len(unpaid) == 0 {
+			return "✅ Semua pelanggan sudah lunas bulan ini."
+		}
+		msg := fmt.Sprintf("🧾 *Belum bayar %s*: %d pelanggan, total %s", monthID[now.Month()-1], len(late)+len(unpaid), fmtMoney(rt.Currency, sum))
+		if len(late) > 0 {
+			msg += "\n• Lewat jatuh tempo: " + names(late)
+		}
+		if len(unpaid) > 0 {
+			msg += "\n• Belum jatuh tempo: " + names(unpaid)
+		}
+		return msg
+
+	case "bayar", "lunas":
+		if len(args) == 0 {
+			return "Contoh: *bayar budi* atau *bayar budi 150000*"
+		}
+		cu := s.st.Customers(rt.ID)[args[0]]
+		if cu == nil {
+			return "Pelanggan *" + args[0] + "* tidak ada di menu Tagihan."
+		}
+		amount := cu.Fee
+		if len(args) > 1 {
+			v, err := strconv.ParseFloat(reDigit.ReplaceAllString(args[1], ""), 64)
+			if err != nil || v <= 0 {
+				return "Nominal tidak valid."
+			}
+			amount = v
+		}
+		period := s.rnow(rt, c).Format("2006-01")
+		if s.st.PaidPeriods(rt.ID)[cu.Secret][period] {
+			return fmt.Sprintf("%s sudah tercatat lunas untuk periode ini.", cu.Secret)
+		}
+		if err := s.st.AddPayment(rt.ID, store.Payment{Secret: cu.Secret, Period: period, Amount: amount, Note: "via WhatsApp " + from}); err != nil {
+			return "Gagal mencatat: " + err.Error()
+		}
+		msg := fmt.Sprintf("✅ Pembayaran *%s* periode %s sebesar %s tercatat.", cu.Secret, period, fmtMoney(rt.Currency, amount))
+		if bcfg := s.st.BillingConfig(rt.ID); bcfg.ReceiptAuto && cu.Phone != "" {
+			pt, _ := time.Parse("2006-01", period)
+			text := billMsg(bcfg.ReceiptTemplate, rt, cu, pt, dueDate(pt, cu.DueDay), amount)
+			go func(rt store.Router, cu store.Customer) {
+				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+				defer cancel()
+				s.sendBill(ctx, &rt, &cu, "terima", period, text)
+			}(*rt, *cu)
+			msg += " Tanda terima dikirim ke pelanggan."
+		}
+		return msg
+
+	case "kick", "putus":
+		if len(args) == 0 {
+			return "Contoh: *kick budi*"
+		}
+		n := 0
+		for _, p := range []struct{ path, field string }{{"/ip/hotspot/active", "user"}, {"/ppp/active", "name"}} {
+			if res, err := c.Print(p.path, map[string]string{p.field: args[0]}, ".id"); err == nil {
+				for _, x := range res {
+					if c.Remove(p.path, x[".id"]) == nil {
+						n++
+					}
+				}
+			}
+		}
+		if n == 0 {
+			return "User *" + args[0] + "* tidak sedang online."
+		}
+		return fmt.Sprintf("✅ Sesi *%s* diputus (%d).", args[0], n)
+
+	case "reboot", "restart":
+		if !cfg.Reboot {
+			return "Perintah reboot via WhatsApp dinonaktifkan (menu WhatsApp → Bot)."
+		}
+		s.bot.mu.Lock()
+		t, pending := s.bot.rebootAt[from]
+		confirm := len(args) > 0 && strings.EqualFold(args[0], "ya") && pending && time.Since(t) < time.Minute
+		if confirm {
+			delete(s.bot.rebootAt, from)
+		} else {
+			s.bot.rebootAt[from] = time.Now()
+		}
+		s.bot.mu.Unlock()
+		if !confirm {
+			return fmt.Sprintf("⚠️ Yakin restart router *%s*? Semua pelanggan akan terputus ±1 menit.\nBalas *reboot ya* dalam 1 menit.", rt.Session)
+		}
+		c.Exec("/system/reboot", nil)
+		go func() { time.Sleep(2 * time.Second); s.pool.invalidate(rt.ID) }()
+		return "🔄 Perintah reboot dikirim ke *" + rt.Session + "*."
+	}
+	return ""
+}
+
+func (s *Server) botCheckUser(rt *store.Router, c ros.Client, name string) string {
+	var b strings.Builder
+	if sec, err := c.Print("/ppp/secret", map[string]string{"name": name}, "name", "profile", "disabled", "last-logged-out", "comment"); err == nil && len(sec) > 0 {
+		x := sec[0]
+		fmt.Fprintf(&b, "👤 *PPPoE %s* — profile %s", name, x["profile"])
+		if x["disabled"] == "true" {
+			b.WriteString(" (DISABLED)")
+		}
+		if act, _ := c.Print("/ppp/active", map[string]string{"name": name}, "address", "uptime", "caller-id"); len(act) > 0 {
+			fmt.Fprintf(&b, "\n🟢 Online %s · IP %s · %s", act[0]["uptime"], act[0]["address"], act[0]["caller-id"])
+		} else {
+			fmt.Fprintf(&b, "\n🔴 Offline · terakhir keluar %s", x["last-logged-out"])
+		}
+		if cu := s.st.Customers(rt.ID)[name]; cu != nil {
+			bc := s.st.BillingConfig(rt.ID)
+			st, _ := billStatus(cu, s.st.PaidPeriods(rt.ID)[name], s.rnow(rt, c), bc.Grace)
+			fmt.Fprintf(&b, "\n🧾 Tagihan %s/bulan · status: %s", fmtMoney(rt.Currency, cu.Fee), st)
+			if cu.Phone != "" {
+				fmt.Fprintf(&b, " · WA %s", cu.Phone)
+			}
+		}
+		return b.String()
+	}
+	if u, err := c.Print("/ip/hotspot/user", map[string]string{"name": name}, "name", "profile", "uptime", "limit-uptime", "bytes-in", "bytes-out", "comment", "disabled"); err == nil && len(u) > 0 {
+		x := u[0]
+		fmt.Fprintf(&b, "🎫 *Hotspot %s* — profile %s\n• Pemakaian: %s, %s\n• Comment: %s", name, x["profile"], x["uptime"],
+			fmtBytes(strconv.FormatInt(atoi64(x["bytes-in"])+atoi64(x["bytes-out"]), 10)), x["comment"])
+		if x["limit-uptime"] != "" {
+			fmt.Fprintf(&b, "\n• Batas waktu: %s", x["limit-uptime"])
+		}
+		if act, _ := c.Print("/ip/hotspot/active", map[string]string{"user": name}, "address", "uptime"); len(act) > 0 {
+			fmt.Fprintf(&b, "\n🟢 Online %s · IP %s", act[0]["uptime"], act[0]["address"])
+		} else {
+			b.WriteString("\n⚪ Tidak sedang online")
+		}
+		return b.String()
+	}
+	return "User *" + name + "* tidak ditemukan (PPPoE maupun hotspot)."
+}
+
+func atoi64(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
+
+func (s *Server) botVoucher(rt *store.Router, c ros.Client, args []string) string {
+	profs, err := c.Print("/ip/hotspot/user/profile", nil, "name", "on-login")
+	if err != nil {
+		return "Gagal membaca profile: " + err.Error()
+	}
+	var list []string
+	var prof, price string
+	for _, p := range profs {
+		list = append(list, p["name"])
+		if len(args) > 0 && strings.EqualFold(p["name"], args[0]) {
+			prof, price = p["name"], ros.ParseOnLogin(p["on-login"]).Price
+		}
+	}
+	if prof == "" {
+		sort.Strings(list)
+		return "Contoh: *voucher " + firstOr(list, "Rp1000") + " 5*\nProfile: " + strings.Join(list, ", ")
+	}
+	qty := 1
+	if len(args) > 1 {
+		qty, _ = strconv.Atoi(args[1])
+	}
+	if qty < 1 || qty > 20 {
+		return "Jumlah voucher 1–20 per perintah."
+	}
+	opts, comment, err := genOptsFrom(func(k string) string {
+		return map[string]string{"qty": strconv.Itoa(qty), "length": "5", "charset": "lower1", "mode": "vc", "profile": prof, "comment": "wa"}[k]
+	})
+	if err == nil {
+		err = runGenerate(c, opts, "api")
+	}
+	if err != nil {
+		return "Gagal membuat voucher: " + err.Error()
+	}
+	users, _ := c.Print("/ip/hotspot/user", map[string]string{"comment": comment}, "name")
+	var b strings.Builder
+	fmt.Fprintf(&b, "🎫 *%d voucher %s*", len(users), prof)
+	if v, _ := strconv.ParseFloat(price, 64); v > 0 {
+		fmt.Fprintf(&b, " · %s", fmtMoney(rt.Currency, v))
+	}
+	b.WriteString("\n")
+	for _, u := range users {
+		fmt.Fprintf(&b, "• `%s`\n", u["name"])
+	}
+	if rt.DNSName != "" {
+		fmt.Fprintf(&b, "Login: http://%s", rt.DNSName)
+	}
+	return strings.TrimRight(b.String(), "\n")
+}
+
+func firstOr(l []string, def string) string {
+	if len(l) > 0 {
+		return l[0]
+	}
+	return def
+}
+
+// ---------- pengaturan (di halaman WhatsApp) ----------
+
+func (s *Server) botSave(w http.ResponseWriter, r *http.Request) {
+	cfg := store.BotConfig{Enabled: r.FormValue("enabled") == "on", Admins: strings.TrimSpace(r.FormValue("admins")),
+		Customers: r.FormValue("customers") == "on", Reboot: r.FormValue("reboot") == "on"}
+	if cfg.Enabled && len(splitList(cfg.Admins)) == 0 && !cfg.Customers {
+		s.flash(r, "Isi minimal satu nomor admin bot.")
+		redirect(w, r, "/wa")
+		return
+	}
+	s.st.SaveBotConfig(cfg)
+	s.flash(r, "Pengaturan bot WhatsApp tersimpan.")
+	redirect(w, r, "/wa")
+}

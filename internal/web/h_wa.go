@@ -27,7 +27,14 @@ type Messenger interface {
 }
 
 // SetMessenger memasang WhatsApp (boleh nil bila gagal dibuka).
-func (s *Server) SetMessenger(m Messenger) { s.wa = m }
+func (s *Server) SetMessenger(m Messenger) {
+	s.wa = m
+	if h, ok := m.(interface {
+		SetHandler(func(from, text string) string)
+	}); ok {
+		h.SetHandler(s.handleBot)
+	}
+}
 
 func (s *Server) waStatus() wa.Status {
 	if s.wa == nil {
@@ -45,7 +52,7 @@ func (s *Server) waPage(w http.ResponseWriter, r *http.Request) {
 		names[rt.ID] = rt.Session
 	}
 	s.render(w, r, "wa", &Page{Title: "WhatsApp", Active: "wa", Data: map[string]any{
-		"St": s.waStatus(), "Logs": s.st.WALogs(0, 100), "Names": names, "Code": r.URL.Query().Get("code"),
+		"St": s.waStatus(), "Logs": s.st.WALogs(0, 100), "Names": names, "Code": r.URL.Query().Get("code"), "Bot": s.st.BotConfig(),
 	}})
 }
 

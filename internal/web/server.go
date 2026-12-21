@@ -30,7 +30,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.7.0"
+const Version = "0.8.0"
 
 type Server struct {
 	st       *store.Store
@@ -44,6 +44,7 @@ type Server struct {
 	wa       Messenger
 	wg       *wgs.Manager
 	alerts   alertMgr
+	bot      botState
 }
 
 type session struct {
@@ -68,7 +69,8 @@ type idleKey struct{}
 var noWorker = false
 
 func New(st *store.Store) (*Server, error) {
-	s := &Server{st: st, sessions: map[string]*session{}, secret: st.SessionSecret(), fails: map[string]*failInfo{}, pool: newPool(), wg: wgs.New()}
+	s := &Server{st: st, sessions: map[string]*session{}, secret: st.SessionSecret(), fails: map[string]*failInfo{}, pool: newPool(), wg: wgs.New(),
+		bot: botState{router: map[string]int64{}, rebootAt: map[string]time.Time{}}}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -446,6 +448,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /logo", s.auth(s.logo))
 
 	mux.HandleFunc("GET /wa", s.auth(s.waPage))
+	mux.HandleFunc("POST /wa/bot", s.auth(s.botSave))
 	mux.HandleFunc("GET /wireguard", s.auth(s.wgPage))
 	mux.HandleFunc("POST /wireguard", s.auth(s.wgSave))
 	mux.HandleFunc("GET /wireguard/status", s.auth(s.wgStatusJSON))
