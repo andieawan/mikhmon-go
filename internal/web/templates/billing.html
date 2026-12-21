@@ -82,7 +82,7 @@
     <td class="nowrap"><a class="btn sm primary" href="{{$r}}/billing?pay={{.Name}}">Bayar</a>
       {{if .WA}}{{if eq $d.WA.State "connected"}}<form method="post" action="{{$r}}/billing/wa" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm">Kirim WA</button></form>{{else}}<a class="btn sm" target="_blank" href="{{.WA}}">WA</a>{{end}}{{end}}
       {{if .Deferred}}<form method="post" action="{{$r}}/billing/defer" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><input type="hidden" name="undo" value="1"><button class="btn sm" title="Batalkan penundaan bulan ini">Batal tunda</button></form>
-      {{else if and (ne .Status "lunas") (ne .Status "nonaktif") (not .Arrears)}}<form method="post" action="{{$r}}/billing/defer" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm" title="Pelanggan bayar bulan ini bersama bulan depan" onclick="return confirm('Tunda tagihan {{.Name}} bulan ini? Akan ditagihkan dobel bulan depan.')">Tunda</button></form>{{end}}
+      {{else if and (ne .Status "lunas") (ne .Status "nonaktif") (ne .Status "isolir") (lt .ArrearsN $d.Cfg.MaxDefer)}}<form method="post" action="{{$r}}/billing/defer" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm" title="Pelanggan bayar bulan ini bersama bulan depan" onclick="return confirm('Tunda tagihan {{.Name}} bulan ini? Akan ditagihkan dobel bulan depan.')">Tunda</button></form>{{end}}
       <a class="btn sm" href="{{$r}}/billing?history={{.Name}}">Riwayat</a>
       <a class="btn sm" href="{{$r}}/billing?edit={{.Name}}">Atur</a>
       {{if or $d.Cfg.AutoIsolate .Cust.Isolated}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}">
@@ -113,6 +113,12 @@
   <label class="chk"><input type="checkbox" name="receipt_auto" {{if $d.Cfg.ReceiptAuto}}checked{{end}}> Kirim tanda terima otomatis saat pembayaran dicatat</label>
   <label>Pesan tanda terima <textarea name="receipt_template" rows="2">{{$d.Cfg.ReceiptTemplate}}</textarea></label>
   <p class="muted small">Variabel: {nama} (catatan pelanggan, atau user bila kosong) {user} {bulan} {tagihan} {jumlah} {jatuh_tempo}</p>
+  <h3>Tunda pembayaran</h3>
+  <div class="cols2">
+    <label>Maksimal tunda berturut-turut <input type="number" name="max_defer" min="0" max="12" value="{{$d.Cfg.MaxDefer}}"> <span class="muted small">bulan (0 = tidak boleh tunda)</span></label>
+    <label class="chk" style="align-self:end"><input type="checkbox" name="defer_isolate" {{if $d.Cfg.DeferIsolate}}checked{{end}}> Isolir otomatis bila sudah menunda {{$d.Cfg.MaxDefer}} bulan dan bulan berikutnya lewat toleransi ({{add $d.Cfg.MaxDefer 1}} bulan tidak bayar)</label>
+  </div>
+  <p class="muted small">Isolir memakai cara &amp; profile isolir di bawah. Isolir dibuka otomatis setelah semua tunggakan dan bulan berjalan lunas.</p>
   <details class="adv"><summary class="muted small">Isolir otomatis (opsional, saat ini {{if $d.Cfg.AutoIsolate}}AKTIF{{else}}nonaktif{{end}})</summary>
     <label class="chk"><input type="checkbox" name="auto" {{if $d.Cfg.AutoIsolate}}checked{{end}}> Isolir otomatis pelanggan yang lewat toleransi</label>
     <label>Toleransi setelah jatuh tempo (hari) <input type="number" name="grace" min="0" max="31" value="{{$d.Cfg.Grace}}"></label>

@@ -209,3 +209,47 @@ func TestDeferWeb(t *testing.T) {
 		t.Fatal("batal tunda tidak jalan")
 	}
 }
+
+// Tunda maksimal 2 bulan; bulan ke-3 tidak bayar sampai lewat toleransi -> isolir; lunas semua -> dibuka.
+func TestDeferLimitIsolate(t *testing.T) {
+	fake := newFake() // jam router 2026-12-18
+	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}}
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp"})
+	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "budi", Fee: 100000, DueDay: 10, Active: true})
+	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000"})
+	st.AddDeferral(1, "budi", "2026-10", "")
+	st.AddDeferral(1, "budi", "2026-11", "")
+	app, _ := New(st)
+	app.SetMessenger(&fakeWA{})
+	if got := app.handleBot("62899000", "tunda budi"); !strings.Contains(got, "batas maksimal") || !strings.Contains(got, "Rp 300.000") {
+		t.Fatalf("tunda ke-3 harus ditolak: %q", got)
+	}
+	rt, _ := st.Router(1)
+	c, rel, err := app.pool.acquire(rt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	iso, _, errs := app.checkBilling(rt, c) // 18 Des: jatuh tempo 10 + toleransi 3 lewat
+	rel()
+	if iso != 1 || len(errs) > 0 || fake.tables["/ppp/secret"][0]["profile"] != "isolir" {
+		t.Fatalf("tidak diisolir: %d %v %v", iso, errs, fake.tables["/ppp/secret"][0])
+	}
+	cu := st.Customers(1)["budi"]
+	c, rel, _ = app.pool.acquire(rt)
+	res, _ := app.recordPayments(rt, c, cu, "2026-12", 1, 100000, "")
+	if res.Restored {
+		t.Fatal("dibuka padahal tunggakan Okt–Nov belum dibayar")
+	}
+	cu = st.Customers(1)["budi"]
+	res, _ = app.recordPayments(rt, c, cu, "2026-10", 2, 100000, "")
+	rel()
+	if !res.Restored || fake.tables["/ppp/secret"][0]["profile"] != "10M" {
+		t.Fatalf("isolir tidak dibuka setelah semua lunas: %+v %v", res, fake.tables["/ppp/secret"][0])
+	}
+}

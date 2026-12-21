@@ -39,12 +39,17 @@ type BillingConfig struct {
 	RemindTo        int    `json:"remind_to"`     // jam selesai kirim
 	ReceiptAuto     bool   `json:"receipt_auto"`  // kirim tanda terima saat pembayaran dicatat
 	ReceiptTemplate string `json:"receipt_template"`
+
+	// penundaan pembayaran
+	MaxDefer     int  `json:"max_defer"`     // maksimal bulan ditunda berturut-turut (bawaan 2)
+	DeferIsolate bool `json:"defer_isolate"` // isolir bila tunggakan sudah MaxDefer bulan dan bulan berikutnya lewat toleransi
 }
 
 func (s *Store) BillingConfig(routerID int64) BillingConfig {
 	c := BillingConfig{Grace: 3, Mode: "profile", IsolirProfile: "isolir",
 		WATemplate:   "Yth. {nama}, tagihan internet bulan {bulan} sebesar {tagihan} jatuh tempo tanggal {jatuh_tempo}. Terima kasih.",
 		RemindBefore: 3, RemindOnDue: true, RemindEvery: 3, RemindMax: 3, RemindFrom: 8, RemindTo: 20,
+		MaxDefer: 2, DeferIsolate: true,
 		ReceiptTemplate: "Terima kasih {nama}, pembayaran internet bulan {bulan} sebesar {jumlah} sudah kami terima."}
 	json.Unmarshal([]byte(s.Setting(fmt.Sprintf("billing:%d", routerID), "{}")), &c)
 	return c

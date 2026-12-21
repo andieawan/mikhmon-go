@@ -359,11 +359,19 @@ func (s *Server) botAdminCmd(cfg store.BotConfig, from string, rt *store.Router,
 		if s.st.PaidPeriods(rt.ID)[cu.Secret][period] {
 			return cu.Secret + " sudah lunas bulan ini."
 		}
-		if am, _ := arrears(cu, s.st.PaidPeriods(rt.ID)[cu.Secret], s.st.Deferrals(rt.ID)[cu.Secret], now); len(am) > 0 {
-			return cu.Secret + " masih punya tunggakan yang ditunda (" + strings.Join(mapNames(am), ", ") + "); tidak bisa ditunda lagi."
+		bc := s.st.BillingConfig(rt.ID)
+		am, _ := arrears(cu, s.st.PaidPeriods(rt.ID)[cu.Secret], s.st.Deferrals(rt.ID)[cu.Secret], now)
+		if len(am) >= bc.MaxDefer {
+			return fmt.Sprintf("%s sudah menunda %d bulan (%s) — batas maksimal. Tagihan bulan ini %s harus dibayar.",
+				cu.Secret, len(am), strings.Join(mapNames(am), ", "), fmtMoney(rt.Currency, cu.Fee*float64(len(am)+1)))
 		}
 		s.st.AddDeferral(rt.ID, cu.Secret, period, "via WhatsApp "+from)
-		return fmt.Sprintf("⏸️ Tagihan *%s* bulan %s ditunda. Bulan %s ditagih %s.", cu.Secret, periodName(period), periodName(addMonths(period, 1)), fmtMoney(rt.Currency, cu.Fee*2))
+		msg := fmt.Sprintf("⏸️ Tagihan *%s* bulan %s ditunda. Bulan %s ditagih %s.", cu.Secret, periodName(period),
+			periodName(addMonths(period, 1)), fmtMoney(rt.Currency, cu.Fee*float64(len(am)+2)))
+		if len(am)+1 >= bc.MaxDefer && bc.DeferIsolate {
+			msg += fmt.Sprintf(" ⚠️ Ini penundaan ke-%d (batas). Jika bulan depan lewat toleransi, layanan diisolir otomatis.", len(am)+1)
+		}
+		return msg
 
 	case "bayar", "lunas":
 		if len(args) == 0 {

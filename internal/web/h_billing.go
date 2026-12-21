@@ -145,14 +145,16 @@ func (s *Server) checkBilling(rt *store.Router, c ros.Client) (isolated, restore
 			continue
 		}
 		st, _ := billStatus(cu, paid[cu.Secret], def[cu.Secret], now, cfg.Grace)
+		am, _ := arrears(cu, paid[cu.Secret], def[cu.Secret], now)
+		overDefer := cfg.DeferIsolate && len(am) >= max(cfg.MaxDefer, 1) // mis. 2 bulan ditunda + bulan ini lewat = 3 bulan
 		switch {
-		case st == "lewat" && cfg.AutoIsolate:
+		case st == "lewat" && (cfg.AutoIsolate || overDefer):
 			if err := s.isolate(c, cfg, cu); err != nil {
 				errs = append(errs, cu.Secret+": "+err.Error())
 			} else {
 				isolated++
 			}
-		case cu.Isolated && paid[cu.Secret][now.Format("2006-01")]:
+		case cu.Isolated && paid[cu.Secret][now.Format("2006-01")] && len(am) == 0:
 			if err := s.restore(c, cu); err != nil {
 				errs = append(errs, cu.Secret+": "+err.Error())
 			} else {
@@ -170,7 +172,7 @@ func (s *Server) billingWorker() {
 		rs, _ := s.st.Routers()
 		for _, rt := range rs {
 			cfg := s.st.BillingConfig(rt.ID)
-			if (!cfg.AutoIsolate && !cfg.RemindAuto) || len(s.st.Customers(rt.ID)) == 0 {
+			if (!cfg.AutoIsolate && !cfg.RemindAuto && !cfg.DeferIsolate) || len(s.st.Customers(rt.ID)) == 0 {
 				continue
 			}
 			c, release, err := s.pool.acquire(rt)
@@ -203,6 +205,7 @@ type billRow struct {
 	Bill                            float64 // tagihan bulan ini (biaya + tunggakan yang ditunda)
 	Arrears                         string  // bulan yang ditunda & belum dibayar, mis. "November 2026"
 	Deferred                        bool    // bulan ini ditunda
+	ArrearsN                        int     // jumlah bulan tunggakan tunda
 	WA                              string
 }
 
@@ -266,7 +269,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 				row.PaidUntil = periodName(addMonths(until, -1)) // dibayar di muka sampai bulan ini
 			}
 			am, extra := arrears(cu, paid[cu.Secret], def[cu.Secret], now)
-			row.Bill, row.Arrears, row.Deferred = cu.Fee+extra, periodRange(am), st == "ditunda"
+			row.Bill, row.Arrears, row.Deferred, row.ArrearsN = cu.Fee+extra, periodRange(am), st == "ditunda", len(am)
 			if len(am) > 1 {
 				row.Arrears = strings.Join(mapNames(am), ", ")
 			}
@@ -361,18 +364,19 @@ func (s *Server) billingConfigSave(w http.ResponseWriter, r *http.Request, rt *s
 	cfg.RemindAuto, cfg.RemindOnDue, cfg.ReceiptAuto = r.FormValue("remind_auto") == "on", r.FormValue("remind_on_due") == "on", r.FormValue("receipt_auto") == "on"
 	cfg.RemindBefore, cfg.RemindEvery, cfg.RemindMax = num("remind_before", 0, 0, 28), num("remind_every", 0, 0, 28), num("remind_max", 3, 0, 31)
 	cfg.RemindFrom, cfg.RemindTo = num("remind_from", 8, 0, 23), num("remind_to", 20, 1, 24)
+	cfg.MaxDefer, cfg.DeferIsolate = num("max_defer", 2, 0, 12), r.FormValue("defer_isolate") == "on"
 	if t := strings.TrimSpace(r.FormValue("receipt_template")); t != "" {
 		cfg.ReceiptTemplate = t
 	}
 	if cfg.Mode != "disable" {
 		cfg.Mode = "profile"
 	}
-	if cfg.AutoIsolate && cfg.Mode == "profile" && cfg.IsolirProfile == "" {
+	if (cfg.AutoIsolate || cfg.DeferIsolate) && cfg.Mode == "profile" && cfg.IsolirProfile == "" {
 		s.flash(r, "Nama profile isolir wajib diisi untuk mode ganti profile.")
 		redirect(w, r, rpath(rt, "/billing"))
 		return
 	}
-	if cfg.AutoIsolate && cfg.Mode == "profile" {
+	if (cfg.AutoIsolate || cfg.DeferIsolate) && cfg.Mode == "profile" {
 		if l, err := c.Print("/ppp/profile", map[string]string{"name": cfg.IsolirProfile}, ".id"); err == nil && len(l) == 0 {
 			s.flash(r, "⚠️ Profile PPP '"+cfg.IsolirProfile+"' belum ada di router. Buat dulu (lihat petunjuk), pengaturan tetap disimpan.")
 		}
@@ -493,14 +497,13 @@ func (s *Server) recordPayments(rt *store.Router, c ros.Client, cu *store.Custom
 		}(*rt, *cu, res.Paid[0])
 	}
 	if cu.Isolated && c != nil {
-		cur := s.rnow(rt, c).Format("2006-01")
-		for _, p := range res.Paid {
-			if p == cur {
-				if err := s.restore(c, cu); err != nil {
-					res.RestoreErr = err
-				} else {
-					res.Restored = true
-				}
+		now := s.rnow(rt, c)
+		allPaid := s.st.PaidPeriods(rt.ID)[cu.Secret]
+		if am, _ := arrears(cu, allPaid, s.st.Deferrals(rt.ID)[cu.Secret], now); allPaid[now.Format("2006-01")] && len(am) == 0 {
+			if err := s.restore(c, cu); err != nil {
+				res.RestoreErr = err
+			} else {
+				res.Restored = true
 			}
 		}
 	}
@@ -564,12 +567,14 @@ func (s *Server) billingDefer(w http.ResponseWriter, r *http.Request, rt *store.
 		s.flash(r, "Penundaan "+name+" untuk "+periodName(period)+" dibatalkan.")
 	} else if s.st.PaidPeriods(rt.ID)[name][period] {
 		s.flash(r, name+" sudah lunas bulan ini, tidak perlu ditunda.")
-	} else if am, _ := arrears(cu, s.st.PaidPeriods(rt.ID)[name], s.st.Deferrals(rt.ID)[name], s.rnow(rt, c)); len(am) > 0 {
-		s.flash(r, name+" masih punya tunggakan yang ditunda ("+strings.Join(mapNames(am), ", ")+"); selesaikan dulu sebelum menunda lagi.")
+	} else if am, _ := arrears(cu, s.st.PaidPeriods(rt.ID)[name], s.st.Deferrals(rt.ID)[name], s.rnow(rt, c)); len(am) >= s.st.BillingConfig(rt.ID).MaxDefer {
+		s.flash(r, fmt.Sprintf("%s sudah menunda %d bulan (%s) — batas maksimal. Tagihan bulan ini %s harus dibayar.",
+			name, len(am), strings.Join(mapNames(am), ", "), fmtMoney(rt.Currency, cu.Fee*float64(len(am)+1))))
 	} else {
 		s.st.AddDeferral(rt.ID, name, period, strings.TrimSpace(r.FormValue("note")))
+		am, _ := arrears(cu, s.st.PaidPeriods(rt.ID)[name], s.st.Deferrals(rt.ID)[name], s.rnow(rt, c))
 		s.flash(r, fmt.Sprintf("Tagihan %s bulan %s ditunda: tidak diingatkan/diisolir, dan ditagihkan bersama bulan %s (%s).",
-			name, periodName(period), periodName(addMonths(period, 1)), fmtMoney(rt.Currency, cu.Fee*2)))
+			name, periodName(period), periodName(addMonths(period, 1)), fmtMoney(rt.Currency, cu.Fee*float64(len(am)+2))))
 	}
 	redirect(w, r, rpath(rt, "/billing"))
 }
