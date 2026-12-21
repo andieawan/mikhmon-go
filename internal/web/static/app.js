@@ -100,7 +100,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   if(d){trafficChart(d.dataset.traffic);const sec=Math.max(5,+d.dataset.reload||10);const set=(id,v)=>{const e=document.getElementById(id);if(e)e.textContent=v};
     setInterval(async()=>{if(document.hidden)return;try{const r=await fetch(d.dataset.url);if(!r.ok)return;const j=await r.json(),s=j.stats;
       set('d-date',s.Date+' '+s.Time);set('d-uptime',s.Uptime);set('d-cpu',s.CPU);set('d-mem',s.FreeMem);set('d-hsa',s.HSActive);
-      set('d-hsu',s.HSUsers);set('d-ppa',s.PPPActive);set('d-it',j.income_today);set('d-im',j.income_month)}catch(e){}},sec*1000)}
+      set('d-hsu',s.HSUsers);set('d-ppa',s.PPPActive);set('d-it',j.income_today);set('d-im',j.income_month);set('d-tt',j.total_today);set('d-tt2',j.total_today);set('d-tm',j.total_month)}catch(e){}},sec*1000)}
   const tp=$('#trafficpage');if(tp){const sel=$('#ifsel');const reset=trafficChart(tp.dataset.traffic,()=>sel.value);sel.onchange=reset}
   // form router
   const rf=$('#rform');

@@ -41,8 +41,11 @@ type stats struct {
 	HSActive, HSUsers, PPPActive, PPPSecrets                         int
 	IncomeToday, IncomeMonth                                         float64
 	SoldToday, SoldMonth                                             int
-	Logs                                                             []ros.Item
-	Currency, Iface                                                  string
+	// tagihan yang diterima (menurut tanggal bayar): PPPoE & akun voucher bulanan
+	PPPToday, PPPMonth, VMToday, VMMonth float64
+	TotalToday, TotalMonth               float64
+	Logs                                 []ros.Item
+	Currency, Iface                      string
 }
 
 type salesSum struct {
@@ -165,7 +168,37 @@ func (s *Server) collectStats(rt *store.Router, c ros.Client) (*stats, error) {
 		})
 	}
 	s.parallel(rt, c, tasks...)
+	st.PPPToday, st.PPPMonth, st.VMToday, st.VMMonth = s.billingIncome(rt, s.rnow(rt, c))
+	st.TotalToday = st.IncomeToday + st.PPPToday + st.VMToday
+	st.TotalMonth = st.IncomeMonth + st.PPPMonth + st.VMMonth
 	return st, nil
+}
+
+// billingIncome: uang tagihan yang diterima hari ini & bulan ini (menurut tanggal bayar),
+// dipisah PPPoE dan akun voucher bulanan.
+func (s *Server) billingIncome(rt *store.Router, now time.Time) (pppToday, pppMonth, vmToday, vmMonth float64) {
+	loc := now.Location()
+	day := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, loc)
+	month := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, loc)
+	hotspot := map[string]bool{}
+	for _, cu := range s.st.Customers(rt.ID) {
+		hotspot[cu.Secret] = cu.IsHotspot()
+	}
+	for _, p := range s.st.PaymentsReceived(rt.ID, month, month.AddDate(0, 1, 0)) {
+		today := !paidLocal(p.PaidAt).In(loc).Before(day)
+		if hotspot[p.Secret] {
+			vmMonth += p.Amount
+			if today {
+				vmToday += p.Amount
+			}
+		} else {
+			pppMonth += p.Amount
+			if today {
+				pppToday += p.Amount
+			}
+		}
+	}
+	return
 }
 
 func (s *Server) dashboard(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
@@ -190,7 +223,8 @@ func (s *Server) apiStats(w http.ResponseWriter, r *http.Request, rt *store.Rout
 		return
 	}
 	writeJSON(w, map[string]any{"stats": st,
-		"income_today": fmtMoney(rt.Currency, st.IncomeToday), "income_month": fmtMoney(rt.Currency, st.IncomeMonth)})
+		"income_today": fmtMoney(rt.Currency, st.IncomeToday), "income_month": fmtMoney(rt.Currency, st.IncomeMonth),
+		"total_today": fmtMoney(rt.Currency, st.TotalToday), "total_month": fmtMoney(rt.Currency, st.TotalMonth)})
 }
 
 // resolveIface: Mikhmon menyimpan interface traffic sebagai NOMOR URUT (1 = interface pertama).

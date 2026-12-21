@@ -482,6 +482,10 @@ func (s *Server) dailySummary(rt *store.Router, c ros.Client, now time.Time) (st
 	fmt.Fprintf(&b, "• Hotspot aktif: %d dari %d user\n", st.HSActive, st.HSUsers)
 	fmt.Fprintf(&b, "• PPPoE online: %d dari %d secret\n", st.PPPActive, st.PPPSecrets)
 	fmt.Fprintf(&b, "• Voucher bulan ini: %d terjual, %s\n", st.SoldMonth, fmtMoney(rt.Currency, st.IncomeMonth))
+	if st.PPPMonth+st.VMMonth > 0 {
+		fmt.Fprintf(&b, "• Tagihan diterima bulan ini: PPPoE %s, voucher bulanan %s\n", fmtMoney(rt.Currency, st.PPPMonth), fmtMoney(rt.Currency, st.VMMonth))
+		fmt.Fprintf(&b, "• Total pendapatan bulan ini: %s\n", fmtMoney(rt.Currency, st.TotalMonth))
+	}
 	if cust := s.st.Customers(rt.ID); len(cust) > 0 {
 		cfg := s.st.BillingConfig(rt.ID)
 		paid := s.st.PaidPeriods(rt.ID)

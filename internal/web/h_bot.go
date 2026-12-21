@@ -29,7 +29,7 @@ const botAdminMenu = `🤖 *Mikhmon-Go — perintah admin*
 • *cek <nama>* — detail user PPPoE/hotspot
 • *aktif* — user hotspot yang sedang online
 • *voucher <profile> [jumlah]* — buat voucher (maks 20)
-• *penjualan* — pendapatan voucher
+• *penjualan* — pendapatan (voucher + tagihan)
 • *tagihan* — pelanggan belum bayar
 • *bayar <nama> [nominal] [4bln]* — catat pembayaran (bisa di muka)
 • *tunda <nama>* — tunda tagihan bulan ini ke bulan depan
@@ -296,8 +296,10 @@ func (s *Server) botAdminCmd(cfg store.BotConfig, from string, rt *store.Router,
 		if err != nil {
 			return "Gagal: " + err.Error()
 		}
-		return fmt.Sprintf("💰 *Penjualan voucher %s*\n• Hari ini: %d voucher, %s\n• Bulan ini: %d voucher, %s",
-			rt.Session, st.SoldToday, fmtMoney(rt.Currency, st.IncomeToday), st.SoldMonth, fmtMoney(rt.Currency, st.IncomeMonth))
+		cur := rt.Currency
+		return fmt.Sprintf("💰 *Pendapatan %s*\n*Hari ini:* %s\n• Voucher: %d terjual, %s\n• Tagihan PPPoE: %s\n• Voucher bulanan: %s\n*Bulan ini:* %s\n• Voucher: %d terjual, %s\n• Tagihan PPPoE: %s\n• Voucher bulanan: %s",
+			rt.Session, fmtMoney(cur, st.TotalToday), st.SoldToday, fmtMoney(cur, st.IncomeToday), fmtMoney(cur, st.PPPToday), fmtMoney(cur, st.VMToday),
+			fmtMoney(cur, st.TotalMonth), st.SoldMonth, fmtMoney(cur, st.IncomeMonth), fmtMoney(cur, st.PPPMonth), fmtMoney(cur, st.VMMonth))
 
 	case "tagihan":
 		cust := s.st.Customers(rt.ID)

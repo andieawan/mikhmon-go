@@ -2,7 +2,7 @@
 <div id="dash" data-url="{{$r}}/api/stats" data-reload="{{.Router.Reload}}" data-traffic="{{$r}}/api/traffic">
 <div class="grid4">
   <a class="tile blue" href="{{$r}}/hotspot/active">{{icon "wifi"}}<b id="d-hsa">{{$s.HSActive}}</b>Hotspot aktif</a>
-  <a class="tile green" href="{{$r}}/report">{{icon "wallet"}}<b id="d-it">{{money $s.Currency $s.IncomeToday}}</b>Pendapatan hari ini · {{$s.SoldToday}} voucher</a>
+  <a class="tile green" href="{{$r}}/report">{{icon "wallet"}}<b id="d-tt">{{money $s.Currency $s.TotalToday}}</b>Pendapatan hari ini</a>
   <a class="tile yellow" href="{{$r}}/ppp/active">{{icon "activity"}}<b id="d-ppa">{{$s.PPPActive}}</b>PPPoE online dari {{$s.PPPSecrets}}</a>
   <a class="tile red" href="{{$r}}/hotspot/users">{{icon "users"}}<b id="d-hsu">{{$s.HSUsers}}</b>Total user hotspot</a>
 </div>
@@ -35,11 +35,13 @@
 </details>
   </div>
   <div class="card">
-    <h3>{{icon "wallet"}} Pendapatan voucher</h3>
-    <div class="grid" style="grid-template-columns:1fr 1fr;margin-bottom:6px">
-      <div><div class="muted small">Hari ini</div><div style="font-size:20px;font-weight:700">{{money $s.Currency $s.IncomeToday}}</div><div class="muted small">{{$s.SoldToday}} voucher</div></div>
-      <div><div class="muted small">Bulan ini</div><div style="font-size:20px;font-weight:700" id="d-im">{{money $s.Currency $s.IncomeMonth}}</div><div class="muted small">{{$s.SoldMonth}} voucher</div></div>
-    </div>
+    <h3>{{icon "wallet"}} Pendapatan</h3>
+    <table class="tbl small income"><thead><tr><th></th><th class="num">Hari ini</th><th class="num">Bulan ini</th></tr></thead><tbody>
+      <tr><td>Voucher hotspot <span class="muted">· {{$s.SoldToday}} / {{$s.SoldMonth}} terjual</span></td><td class="num" id="d-it">{{money $s.Currency $s.IncomeToday}}</td><td class="num" id="d-im">{{money $s.Currency $s.IncomeMonth}}</td></tr>
+      <tr><td><a href="{{$r}}/billing">Tagihan PPPoE</a></td><td class="num">{{money $s.Currency $s.PPPToday}}</td><td class="num">{{money $s.Currency $s.PPPMonth}}</td></tr>
+      <tr><td><a href="{{$r}}/billing">Voucher bulanan</a></td><td class="num">{{money $s.Currency $s.VMToday}}</td><td class="num">{{money $s.Currency $s.VMMonth}}</td></tr>
+      <tr class="total"><td><b>Total</b></td><td class="num"><b id="d-tt2">{{money $s.Currency $s.TotalToday}}</b></td><td class="num"><b id="d-tm">{{money $s.Currency $s.TotalMonth}}</b></td></tr>
+    </tbody></table>
     <div class="row" style="justify-content:space-between;margin:14px 0 4px"><h3 style="margin:0">{{icon "file"}} Log hotspot</h3><a class="small" href="{{$r}}/log">Lihat semua</a></div>
     <table class="tbl small"><tbody>
     {{range $s.Logs}}<tr><td class="nowrap muted">{{index . "time"}}</td><td{{if failedMsg (index . "message")}} class="bad"{{end}}>{{index . "message"}}</td></tr>{{else}}<tr><td class="empty">Belum ada log.</td></tr>{{end}}

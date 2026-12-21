@@ -5,6 +5,9 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"mikhmon-go/internal/store"
 )
 
 func TestVoucherMonthlyAndLedger(t *testing.T) {
@@ -81,5 +84,22 @@ func TestVoucherMonthlyAndLedger(t *testing.T) {
 	post("/r/1/billing/action", url.Values{"secret": {"nayra"}, "act": {"restore"}})
 	if fake.tables["/ip/hotspot/user"][0]["disabled"] != "no" {
 		t.Fatal("buka isolir voucher gagal")
+	}
+}
+
+func TestBillingIncomeSplit(t *testing.T) {
+	st, _ := store.Open(t.TempDir())
+	srv := &Server{st: st}
+	rt := &store.Router{ID: 1}
+	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "pp", Fee: 100000, Active: true})
+	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "vv", Kind: "hotspot", Fee: 50000, Active: true})
+	now := time.Now()
+	st.AddPayment(1, store.Payment{Secret: "pp", Period: now.Format("2006-01"), Amount: 100000})
+	st.AddPayment(1, store.Payment{Secret: "vv", Period: now.Format("2006-01"), Amount: 50000})
+	old := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local).AddDate(0, 0, -1)
+	st.AddPayment(1, store.Payment{Secret: "pp", Period: "2000-01", Amount: 999, PaidAt: old.UTC().Format("2006-01-02 15:04:05")})
+	pt, pm, vt, vm := srv.billingIncome(rt, now)
+	if pt != 100000 || pm != 100000 || vt != 50000 || vm != 50000 {
+		t.Fatalf("pendapatan tagihan: %v %v %v %v", pt, pm, vt, vm)
 	}
 }
