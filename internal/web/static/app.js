@@ -104,6 +104,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   const tp=$('#trafficpage');if(tp){const sel=$('#ifsel');const reset=trafficChart(tp.dataset.traffic,()=>sel.value);sel.onchange=reset}
   // form router
   const rf=$('#rform');
+  if(location.hash==='#arsip'){const a=document.getElementById('arsip');if(a)a.open=true}
   // salin ke clipboard
   $$('[data-copy]').forEach(b=>b.onclick=async()=>{const t=$(b.dataset.copy).textContent;try{await navigator.clipboard.writeText(t)}catch(e){const r=document.createRange();r.selectNodeContents($(b.dataset.copy));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);document.execCommand('copy')}toast('Script disalin.')});
   // status WireGuard
