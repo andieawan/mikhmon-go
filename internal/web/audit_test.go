@@ -3,6 +3,7 @@ package web
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -180,5 +181,29 @@ func TestMonthSumCache(t *testing.T) {
 	fake.mu.Unlock()
 	if p := get(); !strings.Contains(p, "5000") {
 		t.Fatal("total bulan lalu tidak diambil dari cache")
+	}
+}
+
+// RouterOS 7.25 menyimpan catatan on-login dengan owner "*sys" (owner=dec2026 diabaikan).
+func TestSalesOwnerSys(t *testing.T) {
+	fake := newFake() // jam router 2026-12-18
+	fake.tables["/system/script"] = []map[string]any{
+		{".id": "*1", "name": "dec/18/2026-|-10:12:43-|-a8yzv3-|-1000-|-1.1.1.1-|-AA-|-8h-|-Rp1000-|-vc-344", "owner": "*sys", "comment": "mikhmon", "source": "dec/18/2026"},
+		{".id": "*2", "name": "nov/18/2026-|-10:12:43-|-lama-|-5000-|-1.1.1.1-|-AA-|-8h-|-Rp1000-|-vc", "owner": "*sys", "comment": "mikhmon", "source": "nov/18/2026"},
+		{".id": "*3", "name": "dec/02/2026-|-09:00:00-|-u2-|-2000-|-1.1.1.1-|-AA-|-8h-|-Jual-|-vc", "owner": "dec2026", "comment": "mikhmon", "source": "dec/02/2026"},
+	}
+	cl, base, _, done := setupApp(t, fake)
+	defer done()
+	resp, _ := cl.Get(base + "/r/1/api/stats")
+	b := new(strings.Builder)
+	io.Copy(b, resp.Body)
+	if !strings.Contains(b.String(), `"IncomeToday":1000`) || !strings.Contains(b.String(), `"IncomeMonth":3000`) {
+		t.Fatalf("pendapatan: %s", b)
+	}
+	resp, _ = cl.Get(base + "/r/1/report")
+	b.Reset()
+	io.Copy(b, resp.Body)
+	if !strings.Contains(b.String(), "a8yzv3") || strings.Contains(b.String(), ">lama<") {
+		t.Fatalf("laporan tidak memuat catatan *sys")
 	}
 }

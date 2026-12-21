@@ -128,7 +128,7 @@ func (s *Server) collectStats(rt *store.Router, c ros.Client) (*stats, error) {
 		tasks = append(tasks, func(c ros.Client) {
 			now = s.rnow(rt, c)
 			var ss salesSum
-			if sc, err := c.Print("/system/script", map[string]string{"owner": ros.MonthOwner(now)}, "name", "comment", "source"); err == nil {
+			if sc, err := monthScripts(c, ros.MonthOwner(now)); err == nil {
 				today := ros.ClassicDate(now)
 				for _, it := range sc {
 					if it["comment"] != "mikhmon" {

@@ -168,8 +168,29 @@ func (s *Server) pppInactive(w http.ResponseWriter, r *http.Request, rt *store.R
 
 // ---------- laporan penjualan ----------
 
-func (s *Server) sales(c ros.Client, month string, day string) ([]ros.Sale, error) {
+// monthScripts: catatan penjualan satu bulan.
+// RouterOS v7 (dipastikan di 7.25) MENGABAIKAN owner="dec2026" saat script dibuat dari on-login hotspot,
+// sehingga owner-nya menjadi "*sys". Catatan itu tetap valid (nama & source benar), jadi diambil juga
+// lalu disaring berdasarkan tanggal di namanya.
+func monthScripts(c ros.Client, month string) ([]ros.Item, error) {
 	list, err := c.Print("/system/script", map[string]string{"owner": month}, ".id", "name", "comment", "source")
+	if err != nil {
+		return nil, err
+	}
+	sys, err := c.Print("/system/script", map[string]string{"owner": "*sys", "comment": "mikhmon"}, ".id", "name", "comment", "source")
+	if err != nil {
+		return list, nil // tetap tampilkan yang ada
+	}
+	for _, it := range sys {
+		if sl, ok := ros.ParseSale("", it["name"]); ok && !sl.When.IsZero() && ros.MonthOwner(sl.When) == month {
+			list = append(list, it)
+		}
+	}
+	return list, nil
+}
+
+func (s *Server) sales(c ros.Client, month string, day string) ([]ros.Sale, error) {
+	list, err := monthScripts(c, month)
 	if err != nil {
 		return nil, err
 	}
@@ -199,7 +220,7 @@ var reOwner = regexp.MustCompile(`^[a-z]{3}\d{4}$`)
 // bulan berjalan diambil dengan satu query owner=<bulan ini> (atau memakai data tabel bila sama).
 func (s *Server) monthTotals(rt *store.Router, c ros.Client, owners []string, current string, currentList []ros.Sale) (map[string]float64, error) {
 	out := map[string]float64{}
-	key := func(o string) string { return fmt.Sprintf("salesum:%d:%s", rt.ID, o) }
+	key := func(o string) string { return fmt.Sprintf("salesum2:%d:%s", rt.ID, o) }
 	missing := false
 	for _, o := range owners {
 		if o == current {
@@ -349,7 +370,7 @@ func (s *Server) reportCSV(w http.ResponseWriter, r *http.Request, rt *store.Rou
 }
 
 func (s *Server) reportRemove(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
-	s.st.DeleteSettingsPrefix(fmt.Sprintf("salesum:%d:", rt.ID)) // total bulanan dihitung ulang
+	s.st.DeleteSettingsPrefix(fmt.Sprintf("salesum2:%d:", rt.ID)) // total bulanan dihitung ulang
 	if err := c.Remove("/system/script", r.Form["id"]...); err != nil {
 		s.flash(r, "Gagal: "+err.Error())
 	}
