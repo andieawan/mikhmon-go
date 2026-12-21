@@ -28,11 +28,14 @@
 <div class="card"><h3>Catat pembayaran: {{.Secret}}</h3>
 <form method="post" action="{{$r}}/billing/pay" class="row">
   <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Secret}}">
-  <label>Periode <input type="month" name="period" value="{{$d.Period}}" required></label>
-  <label>Jumlah <input type="number" name="amount" min="0" value="{{printf "%.0f" .Fee}}" required></label>
+  <label>Mulai periode <input type="month" name="period" value="{{$d.PayFrom}}" required></label>
+  <label>Untuk <select name="months" id="paymonths">{{range $i := seq 1 12}}<option value="{{$i}}">{{$i}} bulan</option>{{end}}</select></label>
+  <label>Jumlah per bulan <input type="number" name="amount" id="payamount" min="0" value="{{printf "%.0f" .Fee}}" required></label>
   <label>Catatan <input name="note" placeholder="tunai / transfer"></label>
   <button class="btn primary">{{icon "check"}}Simpan pembayaran</button> <a class="btn" href="{{$r}}/billing">Batal</a>
-</form>{{if .Isolated}}<p class="muted">Pelanggan sedang diisolir — isolir otomatis dibuka jika periode = bulan ini.</p>{{end}}</div>
+</form>
+<p class="muted small" id="paytotal"></p>
+<p class="muted small">Bayar di muka: pilih jumlah bulan, misalnya 4 bulan mulai {{$d.PayFrom}}. Bulan yang sudah lunas otomatis dilewati, dan pengingat tagihan tidak dikirim untuk bulan yang sudah dibayar.</p>{{if .Isolated}}<p class="muted">Pelanggan sedang diisolir — isolir otomatis dibuka jika periode = bulan ini.</p>{{end}}</div>
 <div class="card"><h3>{{icon "file"}} Log pesan WhatsApp</h3>
   <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Pelanggan</th><th>Jenis</th><th>Nomor</th><th>Status</th></tr></thead><tbody>
   {{range $d.WALogs}}<tr><td class="nowrap">{{.At}}</td><td>{{.Secret}}</td><td>{{.Kind}}</td><td>{{.Phone}}</td><td>{{if eq .Status "ok"}}<span class="badge b-lunas">terkirim</span>{{else}}<span class="badge b-isolir" title="{{.Error}}">gagal</span> <span class="muted small">{{.Error}}</span>{{end}}</td></tr>
@@ -75,7 +78,7 @@
     {{if .Cust}}
     <td class="num">{{money $cur .Cust.Fee}}</td><td>{{.Due}}</td>
     <td><span class="badge b-{{.Status}}">{{if eq .Status "lunas"}}Lunas{{else if eq .Status "belum"}}Belum bayar{{else if eq .Status "telat"}}Telat{{else if eq .Status "lewat"}}Lewat toleransi{{else if eq .Status "isolir"}}Diisolir{{else}}Nonaktif{{end}}</span></td>
-    <td>{{.LastPaid}}</td>
+    <td>{{.LastPaid}}{{with .PaidUntil}}<br><span class="badge b-lunas" title="Sudah dibayar di muka">lunas s/d {{.}}</span>{{end}}</td>
     <td class="nowrap"><a class="btn sm primary" href="{{$r}}/billing?pay={{.Name}}">Bayar</a>
       {{if .WA}}{{if eq $d.WA.State "connected"}}<form method="post" action="{{$r}}/billing/wa" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm">Kirim WA</button></form>{{else}}<a class="btn sm" target="_blank" href="{{.WA}}">WA</a>{{end}}{{end}}
       <a class="btn sm" href="{{$r}}/billing?history={{.Name}}">Riwayat</a>

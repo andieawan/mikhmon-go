@@ -109,6 +109,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(!grps.some(g=>g.hasAttribute('data-cur'))){const want=saved||grps[0].dataset.g;grps.forEach(g=>g.open=g.dataset.g===want)}
     grps.forEach(g=>g.addEventListener('toggle',()=>{if(!g.open)return;grps.forEach(o=>{if(o!==g)o.open=false});try{localStorage.setItem('mg-navgrp',g.dataset.g)}catch(e){}}))}
   if(location.hash==='#arsip'){const a=document.getElementById('arsip');if(a)a.open=true}
+  const pm=$('#paymonths'),pa=$('#payamount'),pt=$('#paytotal');if(pm&&pa&&pt){const u=()=>{const n=+pm.value,v=+pa.value||0;pt.textContent=n>1?('Total dibayar: '+(n*v).toLocaleString('id-ID')+' untuk '+n+' bulan'):''};pm.onchange=u;pa.oninput=u;u()}
   // salin ke clipboard
   $$('[data-copy]').forEach(b=>b.onclick=async()=>{const t=$(b.dataset.copy).textContent;try{await navigator.clipboard.writeText(t)}catch(e){const r=document.createRange();r.selectNodeContents($(b.dataset.copy));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);document.execCommand('copy')}toast('Script disalin.')});
   // status WireGuard

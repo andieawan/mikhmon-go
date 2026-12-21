@@ -166,6 +166,7 @@ type billRow struct {
 	Status                          string
 	Due                             string
 	LastPaid                        string
+	PaidUntil                       string
 	WA                              string
 }
 
@@ -224,6 +225,9 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			if len(periods) > 0 {
 				row.LastPaid = periods[len(periods)-1]
 			}
+			if until := firstUnpaid(paid[cu.Secret], period); until > addMonths(period, 1) {
+				row.PaidUntil = periodName(addMonths(until, -1)) // dibayar di muka sampai bulan ini
+			}
 			if cu.Active {
 				expect += cu.Fee
 			}
@@ -274,6 +278,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	}
 	if n := q.Get("pay"); n != "" && custs[n] != nil {
 		data["Pay"] = custs[n]
+		data["PayFrom"] = firstUnpaid(paid[n], period)
 	}
 	if n := q.Get("history"); n != "" {
 		data["HistName"] = n
@@ -356,38 +361,137 @@ func (s *Server) billingCustomerDelete(w http.ResponseWriter, r *http.Request, r
 	redirect(w, r, rpath(rt, "/billing"))
 }
 
+// payResult: hasil mencatat pembayaran satu atau beberapa bulan.
+type payResult struct {
+	Paid, Skipped []string // periode "2026-12"
+	Total         float64
+	Restored      bool  // isolir dibuka
+	RestoreErr    error // gagal membuka isolir
+}
+
+func addMonths(period string, n int) string {
+	t, err := time.Parse("2006-01", period)
+	if err != nil {
+		return period
+	}
+	return t.AddDate(0, n, 0).Format("2006-01")
+}
+
+func periodName(p string) string {
+	t, err := time.Parse("2006-01", p)
+	if err != nil {
+		return p
+	}
+	return monthID[t.Month()-1] + " " + strconv.Itoa(t.Year())
+}
+
+// periodRange: "Januari 2027" atau "Januari 2027 – April 2027".
+func periodRange(list []string) string {
+	if len(list) == 0 {
+		return ""
+	}
+	if len(list) == 1 {
+		return periodName(list[0])
+	}
+	return periodName(list[0]) + " – " + periodName(list[len(list)-1])
+}
+
+// firstUnpaid: periode pertama mulai bulan ini yang belum dibayar (untuk bayar di muka).
+func firstUnpaid(paid map[string]bool, from string) string {
+	p := from
+	for i := 0; i < 36 && paid[p]; i++ {
+		p = addMonths(p, 1)
+	}
+	return p
+}
+
+// recordPayments mencatat pembayaran untuk n bulan berturut-turut mulai `from` (bulan yang sudah lunas dilewati),
+// lalu mengirim SATU tanda terima dan membuka isolir bila bulan ini ikut terbayar.
+func (s *Server) recordPayments(rt *store.Router, c ros.Client, cu *store.Customer, from string, months int, perMonth float64, note string) (payResult, error) {
+	var res payResult
+	paid := s.st.PaidPeriods(rt.ID)[cu.Secret]
+	if months > 1 {
+		note = strings.TrimSpace(note + fmt.Sprintf(" (bayar di muka %d bulan)", months))
+	}
+	for i := 0; i < months; i++ {
+		p := addMonths(from, i)
+		if paid[p] {
+			res.Skipped = append(res.Skipped, p)
+			continue
+		}
+		if err := s.st.AddPayment(rt.ID, store.Payment{Secret: cu.Secret, Period: p, Amount: perMonth, Note: note}); err != nil {
+			return res, err
+		}
+		res.Paid = append(res.Paid, p)
+		res.Total += perMonth
+	}
+	if len(res.Paid) == 0 {
+		return res, nil
+	}
+	if cfg := s.st.BillingConfig(rt.ID); cfg.ReceiptAuto && cu.Phone != "" && s.wa != nil && s.wa.Connected() {
+		pt, _ := time.Parse("2006-01", res.Paid[0])
+		text := billMsg(cfg.ReceiptTemplate, rt, cu, pt, dueDate(pt, cu.DueDay), res.Total)
+		if len(res.Paid) > 1 {
+			text = strings.ReplaceAll(text, periodName(res.Paid[0]), periodRange(res.Paid))
+		}
+		go func(rt store.Router, cu store.Customer, period string) {
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			s.sendBill(ctx, &rt, &cu, "terima", period, text)
+		}(*rt, *cu, res.Paid[0])
+	}
+	if cu.Isolated && c != nil {
+		cur := s.rnow(rt, c).Format("2006-01")
+		for _, p := range res.Paid {
+			if p == cur {
+				if err := s.restore(c, cu); err != nil {
+					res.RestoreErr = err
+				} else {
+					res.Restored = true
+				}
+			}
+		}
+	}
+	return res, nil
+}
+
 func (s *Server) billingPay(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	name := r.FormValue("secret")
 	cu := s.st.Customers(rt.ID)[name]
 	period := r.FormValue("period")
 	amount, err := strconv.ParseFloat(r.FormValue("amount"), 64)
-	if cu == nil || len(period) != 7 || err != nil || amount < 0 {
+	months, _ := strconv.Atoi(r.FormValue("months"))
+	if months < 1 {
+		months = 1
+	}
+	if _, perr := time.Parse("2006-01", period); cu == nil || perr != nil || err != nil || amount < 0 || months > 24 {
 		s.flash(r, "Data pembayaran tidak valid.")
 		redirect(w, r, rpath(rt, "/billing"))
 		return
 	}
-	if err := s.st.AddPayment(rt.ID, store.Payment{Secret: name, Period: period, Amount: amount, Note: strings.TrimSpace(r.FormValue("note"))}); err != nil {
+	res, err := s.recordPayments(rt, c, cu, period, months, amount, r.FormValue("note"))
+	if err != nil {
 		s.flash(r, "Gagal: "+err.Error())
 		redirect(w, r, rpath(rt, "/billing"))
 		return
 	}
-	msg := fmt.Sprintf("Pembayaran %s periode %s sebesar %s tercatat.", name, period, fmtMoney(rt.Currency, amount))
-	if cfg := s.st.BillingConfig(rt.ID); cfg.ReceiptAuto && cu.Phone != "" && s.wa != nil && s.wa.Connected() {
-		pt, _ := time.Parse("2006-01", period)
-		text := billMsg(cfg.ReceiptTemplate, rt, cu, pt, dueDate(pt, cu.DueDay), amount)
-		go func(rt store.Router, cu store.Customer) {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			defer cancel()
-			s.sendBill(ctx, &rt, &cu, "terima", period, text)
-		}(*rt, *cu)
-		msg += " Tanda terima dikirim via WhatsApp."
+	var msg string
+	switch {
+	case len(res.Paid) == 0:
+		msg = fmt.Sprintf("%s: semua periode yang dipilih sudah lunas, tidak ada yang dicatat.", name)
+	default:
+		msg = fmt.Sprintf("Pembayaran %s untuk %s (%d bulan) sebesar %s tercatat.", name, periodRange(res.Paid), len(res.Paid), fmtMoney(rt.Currency, res.Total))
 	}
-	if cu.Isolated && period == s.rnow(rt, c).Format("2006-01") {
-		if err := s.restore(c, cu); err != nil {
-			msg += " Gagal membuka isolir: " + err.Error()
-		} else {
-			msg += " Isolir dibuka."
-		}
+	if len(res.Skipped) > 0 {
+		msg += fmt.Sprintf(" Dilewati karena sudah lunas: %s.", strings.Join(res.Skipped, ", "))
+	}
+	if res.Restored {
+		msg += " Isolir dibuka."
+	} else if res.RestoreErr != nil {
+		msg += " Gagal membuka isolir: " + res.RestoreErr.Error()
+	}
+	if cfg := s.st.BillingConfig(rt.ID); len(res.Paid) > 0 && cfg.ReceiptAuto && cu.Phone != "" && s.wa != nil && s.wa.Connected() {
+		msg += " Tanda terima dikirim via WhatsApp."
 	}
 	s.flash(r, msg)
 	redirect(w, r, rpath(rt, "/billing"))

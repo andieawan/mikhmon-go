@@ -2,6 +2,7 @@ package web
 
 import (
 	"fmt"
+	"io"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -66,4 +67,65 @@ func TestBotCommands(t *testing.T) {
 	check(admin, "reboot", "Balas *reboot ya*")
 	check(admin, "reboot ya", "Perintah reboot dikirim")
 	check(admin, "reboot ya", "Balas *reboot ya*") // konfirmasi tidak bisa dipakai ulang
+}
+
+// Pelanggan membayar di muka beberapa bulan.
+func TestPrepayment(t *testing.T) {
+	fake := newFake() // jam router 2026-12-18
+	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}}
+	cl, base, csrf, done := setupApp(t, fake)
+	defer done()
+	post := func(p string, v url.Values) string {
+		v.Set("csrf", csrf)
+		resp, _ := cl.PostForm(base+p, v)
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
+	}
+	post("/r/1/billing/customer", url.Values{"secret": {"budi"}, "fee": {"100000"}, "due_day": {"10"}, "active": {"on"}})
+	page := post("/r/1/billing/pay", url.Values{"secret": {"budi"}, "period": {"2026-12"}, "months": {"4"}, "amount": {"100000"}})
+	if !strings.Contains(page, "Desember 2026 – Maret 2027 (4 bulan) sebesar Rp 400.000") {
+		t.Fatalf("bayar 4 bulan:\n%s", page)
+	}
+	resp0, _ := cl.Get(base + "/r/1/billing?semua=1")
+	b0, _ := io.ReadAll(resp0.Body)
+	if !strings.Contains(string(b0), "lunas s/d Maret 2027") {
+		t.Fatal("tanda lunas di muka tidak tampil")
+	}
+	// bulan yang sudah lunas dilewati
+	page = post("/r/1/billing/pay", url.Values{"secret": {"budi"}, "period": {"2027-02"}, "months": {"3"}, "amount": {"100000"}})
+	if !strings.Contains(page, "April 2027 (1 bulan)") || !strings.Contains(page, "Dilewati karena sudah lunas: 2027-02, 2027-03") {
+		t.Fatalf("lewati bulan lunas:\n%s", page)
+	}
+	resp, _ := cl.Get(base + "/r/1/billing?pay=budi")
+	b, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(b), `name="period" value="2027-05"`) {
+		t.Fatal("periode awal form bukan bulan pertama yang belum lunas")
+	}
+}
+
+func TestBotPrepay(t *testing.T) {
+	fake := newFake()
+	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}}
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp"})
+	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "budi", Fee: 100000, DueDay: 10, Active: true})
+	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000"})
+	app, _ := New(st)
+	app.SetMessenger(&fakeWA{})
+	steps := [][2]string{
+		{"bayar budi", "Desember 2026 sebesar Rp 100.000"},
+		{"bayar budi", "sudah tercatat lunas"},
+		{"bayar budi 3bln", "Januari 2027 – Maret 2027 sebesar Rp 300.000"},
+		{"bayar budi 2 bulan 90000", "April 2027 – Mei 2027 sebesar Rp 180.000"},
+	}
+	for _, s := range steps {
+		if got := app.handleBot("62899000", s[0]); !strings.Contains(got, s[1]) {
+			t.Fatalf("%q -> %q", s[0], got)
+		}
+	}
 }

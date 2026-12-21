@@ -1,9 +1,9 @@
 package web
 
 import (
-	"context"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -31,7 +31,7 @@ const botAdminMenu = `🤖 *Mikhmon-Go — perintah admin*
 • *voucher <profile> [jumlah]* — buat voucher (maks 20)
 • *penjualan* — pendapatan voucher
 • *tagihan* — pelanggan belum bayar
-• *bayar <nama> [nominal]* — catat pembayaran bulan ini
+• *bayar <nama> [nominal] [4bln]* — catat pembayaran (bisa di muka)
 • *kick <nama>* — putuskan sesi hotspot/PPPoE
 • *reboot* — restart router (perlu konfirmasi)
 • *router* / *pakai <nama router>* — pilih router`
@@ -323,36 +323,52 @@ func (s *Server) botAdminCmd(cfg store.BotConfig, from string, rt *store.Router,
 
 	case "bayar", "lunas":
 		if len(args) == 0 {
-			return "Contoh: *bayar budi* atau *bayar budi 150000*"
+			return "Contoh: *bayar budi*, *bayar budi 150000*, atau bayar di muka *bayar budi 4bln*"
 		}
 		cu := s.st.Customers(rt.ID)[args[0]]
 		if cu == nil {
 			return "Pelanggan *" + args[0] + "* tidak ada di menu Tagihan."
 		}
-		amount := cu.Fee
-		if len(args) > 1 {
-			v, err := strconv.ParseFloat(reDigit.ReplaceAllString(args[1], ""), 64)
+		amount, months, explicitMonths := cu.Fee, 1, false
+		rest := args[1:]
+		for i := 0; i < len(rest); i++ {
+			t := strings.ToLower(rest[i])
+			if m := reMonths.FindStringSubmatch(t); m != nil { // 4bln, 4x, 4bulan
+				months, _ = strconv.Atoi(m[1])
+				explicitMonths = true
+				continue
+			}
+			if i+1 < len(rest) && (strings.HasPrefix(strings.ToLower(rest[i+1]), "bul") || strings.ToLower(rest[i+1]) == "bln") { // "4 bulan"
+				months, _ = strconv.Atoi(t)
+				explicitMonths = true
+				i++
+				continue
+			}
+			v, err := strconv.ParseFloat(reDigit.ReplaceAllString(t, ""), 64)
 			if err != nil || v <= 0 {
-				return "Nominal tidak valid."
+				return "Format tidak dikenal. Contoh: *bayar budi 4bln* atau *bayar budi 150000*"
 			}
 			amount = v
 		}
-		period := s.rnow(rt, c).Format("2006-01")
-		if s.st.PaidPeriods(rt.ID)[cu.Secret][period] {
-			return fmt.Sprintf("%s sudah tercatat lunas untuk periode ini.", cu.Secret)
+		if months < 1 || months > 24 {
+			return "Jumlah bulan 1–24."
 		}
-		if err := s.st.AddPayment(rt.ID, store.Payment{Secret: cu.Secret, Period: period, Amount: amount, Note: "via WhatsApp " + from}); err != nil {
+		cur := s.rnow(rt, c).Format("2006-01")
+		start := cur
+		if explicitMonths {
+			start = firstUnpaid(s.st.PaidPeriods(rt.ID)[cu.Secret], cur) // bayar di muka: lanjut dari bulan pertama yang belum lunas
+		} else if s.st.PaidPeriods(rt.ID)[cu.Secret][cur] {
+			return fmt.Sprintf("%s sudah tercatat lunas untuk periode ini. Untuk bayar di muka: *bayar %s 1bln*", cu.Secret, cu.Secret)
+		}
+		res, err := s.recordPayments(rt, c, cu, start, months, amount, "via WhatsApp "+from)
+		if err != nil {
 			return "Gagal mencatat: " + err.Error()
 		}
-		msg := fmt.Sprintf("✅ Pembayaran *%s* periode %s sebesar %s tercatat.", cu.Secret, period, fmtMoney(rt.Currency, amount))
+		if len(res.Paid) == 0 {
+			return fmt.Sprintf("%s sudah tercatat lunas untuk periode ini.", cu.Secret)
+		}
+		msg := fmt.Sprintf("✅ Pembayaran *%s* untuk %s sebesar %s tercatat.", cu.Secret, periodRange(res.Paid), fmtMoney(rt.Currency, res.Total))
 		if bcfg := s.st.BillingConfig(rt.ID); bcfg.ReceiptAuto && cu.Phone != "" {
-			pt, _ := time.Parse("2006-01", period)
-			text := billMsg(bcfg.ReceiptTemplate, rt, cu, pt, dueDate(pt, cu.DueDay), amount)
-			go func(rt store.Router, cu store.Customer) {
-				ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-				defer cancel()
-				s.sendBill(ctx, &rt, &cu, "terima", period, text)
-			}(*rt, *cu)
 			msg += " Tanda terima dikirim ke pelanggan."
 		}
 		return msg
@@ -438,6 +454,8 @@ func (s *Server) botCheckUser(rt *store.Router, c ros.Client, name string) strin
 	}
 	return "User *" + name + "* tidak ditemukan (PPPoE maupun hotspot)."
 }
+
+var reMonths = regexp.MustCompile(`^(\d+)(x|bln|bulan)$`)
 
 func atoi64(s string) int64 { n, _ := strconv.ParseInt(s, 10, 64); return n }
 

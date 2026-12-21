@@ -32,7 +32,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.9.3"
+const Version = "0.9.4"
 
 type Server struct {
 	st       *store.Store
@@ -118,6 +118,13 @@ var funcs = template.FuncMap{
 	"add":   func(a, b int) int { return a + b },
 	"get":   func(m map[string]string, k string) string { return m[k] },
 	"join":  strings.Join,
+	"seq": func(a, b int) []int {
+		var out []int
+		for i := a; i <= b; i++ {
+			out = append(out, i)
+		}
+		return out
+	},
 	"hasItem": func(list, item string) bool {
 		for _, x := range splitList(list) {
 			if x == item {
