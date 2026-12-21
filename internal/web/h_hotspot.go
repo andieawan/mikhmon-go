@@ -1067,9 +1067,9 @@ type tableDef struct {
 }
 
 var hotspotKinds = map[string]tableDef{
-	"active":    {"Hotspot Active", "/ip/hotspot/active", []string{"server", "user", "address", "mac-address", "uptime", "session-time-left", "bytes-in", "bytes-out", "login-by"}, []string{"Server", "User", "Address", "MAC", "Uptime", "Sisa Waktu", "Bytes In", "Bytes Out", "Login By"}, true, map[string]bool{"bytes-in": true, "bytes-out": true}},
-	"hosts":     {"Hosts", "/ip/hotspot/host", []string{"mac-address", "address", "to-address", "server", "comment"}, []string{"MAC", "Address", "To Address", "Server", "Comment"}, true, nil},
-	"ipbinding": {"IP Bindings", "/ip/hotspot/ip-binding", []string{"mac-address", "address", "to-address", "server", "type", "comment"}, []string{"MAC", "Address", "To Address", "Server", "Type", "Comment"}, true, nil},
+	"active":    {"User Sedang Aktif", "/ip/hotspot/active", []string{"server", "user", "address", "mac-address", "uptime", "session-time-left", "bytes-in", "bytes-out", "login-by"}, []string{"Server", "User", "Alamat", "MAC", "Uptime", "Sisa Waktu", "Bytes In", "Bytes Out", "Login By"}, true, map[string]bool{"bytes-in": true, "bytes-out": true}},
+	"hosts":     {"Hosts", "/ip/hotspot/host", []string{"mac-address", "address", "to-address", "server", "comment"}, []string{"MAC", "Alamat", "To Address", "Server", "Comment"}, true, nil},
+	"ipbinding": {"IP Bindings", "/ip/hotspot/ip-binding", []string{"mac-address", "address", "to-address", "server", "type", "comment"}, []string{"MAC", "Alamat", "To Address", "Server", "Type", "Comment"}, true, nil},
 	"cookies":   {"Cookies", "/ip/hotspot/cookie", []string{"user", "mac-address", "expires-in", "domain"}, []string{"User", "MAC", "Expires In", "Domain"}, true, nil},
 }
 

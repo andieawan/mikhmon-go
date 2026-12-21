@@ -3,8 +3,8 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="id" value="{{$r.ID}}">
 <div class="cols">
   <div>
-    <div class="card"><h3>{{icon "tag"}} Session</h3>
-      <div class="frow"><span>Session Name</span><input name="session" value="{{$r.Session}}" required pattern="[A-Za-z0-9._\-]{1,40}" placeholder="mis. rizky"></div>
+    <div class="card"><h3>{{icon "tag"}} Sesi</h3>
+      <div class="frow"><span>Nama sesi</span><input name="session" value="{{$r.Session}}" required pattern="[A-Za-z0-9._\-]{1,40}" placeholder="mis. rizky"></div>
     </div>
     <div class="card"><h3>{{icon "server"}} MikroTik</h3>
       <div class="frow"><span>Jalur koneksi</span><select name="via" id="via">
@@ -28,22 +28,22 @@
       </details>
       <p class="muted small" id="hosthint">Port non-default tulis di belakang IP, mis. <code>sg-07.tunnel.web.id:9950</code> atau <code>192.168.110.110:8777</code>.</p>
       <div class="btngroup">
-        <button class="btn primary">{{icon "save"}}Save</button>
-        <button type="button" class="btn" id="btntest">{{icon "plug"}}Connect</button>
+        <button class="btn primary">{{icon "save"}}Simpan</button>
+        <button type="button" class="btn" id="btntest">{{icon "plug"}}Tes koneksi</button>
         <button type="button" class="btn" id="btnping">{{icon "activity"}}Ping</button>
       </div>
       <div id="testres" class="testres" aria-live="polite"></div>
     </div>
   </div>
-  <div class="card"><h3>{{icon "wifi"}} Mikhmon Data</h3>
-    <div class="frow"><span>Hotspot Name</span><input name="hotspot_name" value="{{$r.HotspotName}}"></div>
+  <div class="card"><h3>{{icon "wifi"}} Data Mikhmon</h3>
+    <div class="frow"><span>Nama hotspot</span><input name="hotspot_name" value="{{$r.HotspotName}}"></div>
     <div class="frow"><span>DNS Name</span><input name="dns_name" value="{{$r.DNSName}}"></div>
-    <div class="frow"><span>Currency</span><input name="currency" value="{{$r.Currency}}"></div>
-    <div class="frow"><span>Auto load</span><div class="addon"><input name="reload" type="number" min="5" value="{{$r.Reload}}"><em>sec</em></div></div>
+    <div class="frow"><span>Mata uang</span><input name="currency" value="{{$r.Currency}}"></div>
+    <div class="frow"><span>Muat ulang otomatis</span><div class="addon"><input name="reload" type="number" min="5" value="{{$r.Reload}}"><em>detik</em></div></div>
     <div class="frow"><span>Idle Timeout</span><div class="addon"><select name="idle_timeout">
-      {{range $v := .Data.Idles}}<option value="{{$v}}" {{if eq $v $r.IdleTimeout}}selected{{end}}>{{if eq $v 0}}Disable{{else}}{{$v}}{{end}}</option>{{end}}</select><em>min</em></div></div>
+      {{range $v := .Data.Idles}}<option value="{{$v}}" {{if eq $v $r.IdleTimeout}}selected{{end}}>{{if eq $v 0}}Nonaktif{{else}}{{$v}}{{end}}</option>{{end}}</select><em>menit</em></div></div>
     <div class="frow"><span>Traffic Interface</span><input name="iface" value="{{$r.Iface}}" placeholder="1 atau ether1"></div>
-    <div class="frow"><span>Live Report</span><select name="live_report"><option value="">Disable</option><option value="on" {{if $r.LiveReport}}selected{{end}}>Enable</option></select></div>
+    <div class="frow"><span>Live Report</span><select name="live_report"><option value="">Nonaktif</option><option value="on" {{if $r.LiveReport}}selected{{end}}>Aktif</option></select></div>
     <p class="muted small">Traffic Interface boleh nomor urut seperti Mikhmon (1 = interface pertama) atau nama (ether1). Idle Timeout: keluar otomatis bila tidak ada aktivitas.</p>
   </div>
 </div>

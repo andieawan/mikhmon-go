@@ -8,7 +8,7 @@
     <tbody>
     {{range $row := $d.Rows}}<tr class="{{if truthy (index $row "disabled")}}dis{{end}}">
       {{if $d.Def.Removable}}<td><input type="checkbox" name="id" value="{{index $row ".id"}}"></td>{{end}}
-      {{range $c := $d.Def.Cols}}<td>{{if index $d.Def.Bytes $c}}{{bytes (index $row $c)}}{{else}}{{index $row $c}}{{end}}</td>{{end}}
+      {{range $c := $d.Def.Cols}}<td>{{if index $d.Def.Bytes $c}}{{bytes (index $row $c)}}{{else}}{{$v := index $row $c}}{{if eq $v "true"}}Ya{{else if eq $v "false"}}Tidak{{else}}{{$v}}{{end}}{{end}}</td>{{end}}
     </tr>{{else}}<tr><td colspan="20" class="empty">Kosong.</td></tr>{{end}}
     </tbody></table></div>
 </form>

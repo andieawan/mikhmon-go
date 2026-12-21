@@ -1,11 +1,11 @@
 {{define "content"}}
-<div class="card narrow">
+<div class="card narrow wide">
   <form method="post" action="/account">
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <label>Password lama <input type="password" name="old" required></label>
     <label>Password baru <input type="password" name="password" required minlength="8"></label>
     <label>Ulangi password baru <input type="password" name="password2" required minlength="8"></label>
-    <button class="btn primary">Simpan</button>
+    <button class="btn primary">{{icon "save"}}Simpan</button>
   </form>
 </div>
 {{end}}

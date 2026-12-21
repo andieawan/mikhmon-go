@@ -125,7 +125,7 @@ func (s *Server) pppProfileRemove(w http.ResponseWriter, r *http.Request, rt *st
 }
 
 var pppActiveDef = tableDef{"PPP Active", "/ppp/active", []string{"name", "service", "caller-id", "address", "uptime", "encoding"},
-	[]string{"Name", "Service", "Caller ID", "Address", "Uptime", "Encoding"}, true, nil}
+	[]string{"Nama", "Service", "Caller ID", "Alamat", "Uptime", "Encoding"}, true, nil}
 
 func (s *Server) pppActive(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	rows, err := c.Print("/ppp/active", nil)
@@ -133,7 +133,7 @@ func (s *Server) pppActive(w http.ResponseWriter, r *http.Request, rt *store.Rou
 		s.errorPage(w, r, rt, err)
 		return
 	}
-	s.render(w, r, "table", &Page{Title: "PPP Active", Router: rt, Active: "ppp-active",
+	s.render(w, r, "table", &Page{Title: "PPP Aktif", Router: rt, Active: "ppp-active",
 		Data: tableData{Def: pppActiveDef, Rows: rows, RemoveURL: rpath(rt, "/ppp/active/remove")}})
 }
 
@@ -162,9 +162,9 @@ func (s *Server) pppInactive(w http.ResponseWriter, r *http.Request, rt *store.R
 			rows = append(rows, sct)
 		}
 	}
-	def := tableDef{"PPP Inactive", "/ppp/secret", []string{"name", "service", "profile", "last-logged-out", "last-caller-id", "disabled", "comment"},
-		[]string{"Name", "Service", "Profile", "Terakhir Logout", "Caller ID Terakhir", "Disabled", "Comment"}, false, nil}
-	s.render(w, r, "table", &Page{Title: "PPP Inactive", Router: rt, Active: "ppp-inactive", Data: tableData{Def: def, Rows: rows}})
+	def := tableDef{"PPP Tidak Aktif", "/ppp/secret", []string{"name", "service", "profile", "last-logged-out", "last-caller-id", "disabled", "comment"},
+		[]string{"Nama", "Service", "Profile", "Terakhir Logout", "Caller ID Terakhir", "Nonaktif", "Comment"}, false, nil}
+	s.render(w, r, "table", &Page{Title: "PPP Tidak Aktif", Router: rt, Active: "ppp-inactive", Data: tableData{Def: def, Rows: rows}})
 }
 
 // ---------- laporan penjualan ----------
@@ -506,7 +506,7 @@ func (s *Server) dhcpLeases(w http.ResponseWriter, r *http.Request, rt *store.Ro
 		return
 	}
 	def := tableDef{"DHCP Leases", "/ip/dhcp-server/lease", []string{"address", "mac-address", "host-name", "server", "status", "expires-after", "comment"},
-		[]string{"Address", "MAC", "Host Name", "Server", "Status", "Expires", "Comment"}, false, nil}
+		[]string{"Alamat", "MAC", "Host Name", "Server", "Status", "Expires", "Comment"}, false, nil}
 	s.render(w, r, "table", &Page{Title: "DHCP Leases", Router: rt, Active: "dhcp", Data: tableData{Def: def, Rows: rows}})
 }
 
@@ -516,7 +516,7 @@ func (s *Server) traffic(w http.ResponseWriter, r *http.Request, rt *store.Route
 		s.errorPage(w, r, rt, err)
 		return
 	}
-	s.render(w, r, "traffic", &Page{Title: "Traffic Monitor", Router: rt, Active: "traffic",
+	s.render(w, r, "traffic", &Page{Title: "Traffic", Router: rt, Active: "traffic",
 		Data: map[string]any{"Ifs": ifs, "Cur": s.ifaceName(rt, c)}})
 }
 

@@ -187,7 +187,7 @@ func (s *Server) routerForm(w http.ResponseWriter, r *http.Request) {
 		}
 		rt.Password = "" // tidak ditampilkan; kosong = tidak diubah
 	}
-	s.render(w, r, "router_form", &Page{Title: "Session Settings", Router: routerCtx(rt), Data: routerFormData(rt), Active: "routers"})
+	s.render(w, r, "router_form", &Page{Title: "Setting Router", Router: routerCtx(rt), Data: routerFormData(rt), Active: "routers"})
 }
 
 // routerCtx: tampilkan menu router di sidebar hanya untuk router yang sudah tersimpan.
@@ -259,7 +259,7 @@ func (s *Server) routerSave(w http.ResponseWriter, r *http.Request) {
 	rt := routerFromForm(r)
 	fail := func(msg string) {
 		rt.Password = ""
-		s.render(w, r, "router_form", &Page{Title: "Session Settings", Router: routerCtx(rt), Data: routerFormData(rt), Flash: msg, Active: "routers"})
+		s.render(w, r, "router_form", &Page{Title: "Setting Router", Router: routerCtx(rt), Data: routerFormData(rt), Flash: msg, Active: "routers"})
 	}
 	if !reSession.MatchString(rt.Session) {
 		fail("Nama session 1–40 karakter (huruf, angka, . _ -).")

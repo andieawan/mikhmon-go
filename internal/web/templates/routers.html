@@ -7,7 +7,7 @@
     <div class="row" style="margin:8px 0 0">
       <a class="btn primary" href="/r/{{.ID}}/">Buka dashboard</a>
       {{if .ViaWG}}<a class="btn" href="/routers/{{.ID}}/wireguard" title="WireGuard">{{icon "shield"}}</a>{{end}}
-      <a class="btn" href="/routers/{{.ID}}/edit" title="Session Settings">{{icon "settings"}}</a>
+      <a class="btn" href="/routers/{{.ID}}/edit" title="Setting Router">{{icon "settings"}}</a>
       <form method="post" action="/routers/{{.ID}}/delete" class="inline" onsubmit="return confirm('Hapus router {{.Session}} dari aplikasi? Data di router tidak diubah.')">
         <input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn" aria-label="Hapus">{{icon "trash"}}</button></form>
     </div>
