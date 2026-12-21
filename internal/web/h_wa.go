@@ -115,7 +115,12 @@ func (s *Server) logWA(routerID int64, secret, period, kind, phone string, err e
 	if err != nil {
 		l.Status, l.Error = "gagal", err.Error()
 	}
-	s.st.AddWALog(l, time.Now().Format("2006-01-02"))
+	// hari dicatat menurut jam router (sama dengan pengecekan "sudah dikirim hari ini")
+	now := time.Now()
+	if v, ok := s.cache.get(rkey(&store.Router{ID: routerID}, "clockoff")); ok {
+		now = now.Add(v.(time.Duration))
+	}
+	s.st.AddWALog(l, now.Format("2006-01-02"))
 }
 
 // ---------- pesan tagihan ----------

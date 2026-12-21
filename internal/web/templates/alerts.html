@@ -1,0 +1,57 @@
+{{define "content"}}{{$d := .Data}}{{$c := $d.C}}{{$r := printf "/r/%d" .Router.ID}}
+{{if not $d.WAOK}}<div class="card row"><span class="badge b-belum">WhatsApp belum terhubung</span> <span class="muted small">Notifikasi dikirim lewat WhatsApp yang ditautkan di aplikasi ini.</span> <a class="btn sm primary" href="/wa">Hubungkan (scan QR)</a></div>{{end}}
+<form method="post" action="{{$r}}/alerts" id="alertform">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="cols astart" style="margin-bottom:16px">
+<div class="stack">
+  <div class="card">
+    <h3>{{icon "bell"}} Penerima</h3>
+    <label class="chk"><input type="checkbox" name="enabled" {{if $c.Enabled}}checked{{end}}> <b>Aktifkan notifikasi gangguan untuk router ini</b></label>
+    <div class="frow"><span>Nomor WA admin/teknisi</span><div><textarea name="phones" rows="2" placeholder="0812xxxx, 0857xxxx">{{$c.Phones}}</textarea>
+      <div class="muted small">Pisahkan dengan koma atau baris baru. Router dicek setiap 1 menit.</div></div></div>
+    <div class="frow"><span>Jam tenang</span><div class="inl"><input name="quiet_from" type="number" min="0" max="23" value="{{$c.QuietFrom}}"> s/d <input name="quiet_to" type="number" min="0" max="23" value="{{$c.QuietTo}}"><span class="muted small">pesan ringan ditahan; router mati/hidup, interface &amp; gangguan massal tetap dikirim</span></div></div>
+    <div class="btngroup"><button class="btn primary">{{icon "save"}}Simpan</button><button class="btn" name="test" value="1">{{icon "activity"}}Kirim pesan uji</button></div>
+  </div>
+
+  <div class="card">
+    <h3>{{icon "server"}} Router &amp; jaringan</h3>
+    <label class="chk"><input type="checkbox" name="router_down" {{if $c.RouterDown}}checked{{end}}> Router tidak bisa dihubungi (listrik/internet putus, hang) — dan saat kembali online</label>
+    <div class="frow"><span>Lapor setelah</span><div class="inl"><input name="down_after" type="number" min="1" max="120" value="{{$c.DownAfter}}"><span class="muted small">menit tidak terjangkau</span></div></div>
+    <label class="chk"><input type="checkbox" name="reboot" {{if $c.Reboot}}checked{{end}}> Router restart (uptime kembali dari nol)</label>
+    <div class="frow"><span>Pantau interface</span><div>
+      <div class="chips">{{range $d.Ifs}}<label class="chip"><input type="checkbox" name="ifaces" value="{{.}}" {{if hasItem $c.Ifaces .}}checked{{end}}> {{.}}</label>{{end}}</div>
+      <div class="muted small">Pilih port penting (uplink/WAN, ke OLT/switch utama). Dilaporkan saat DOWN dan saat UP kembali.</div></div></div>
+    <label class="chk"><input type="checkbox" name="resource" {{if $c.Resource}}checked{{end}}> CPU tinggi / RAM menipis</label>
+    <div class="frow"><span>Batas</span><div class="inl">CPU ≥ <input name="cpu_max" type="number" min="50" max="100" value="{{$c.CPUMax}}">% · RAM bebas ≤ <input name="mem_min" type="number" min="1" max="50" value="{{$c.MemMin}}">%</div></div>
+  </div>
+</div>
+
+<div class="stack">
+  <div class="card">
+    <h3>{{icon "users"}} PPPoE</h3>
+    <label class="chk"><input type="checkbox" name="pppoe" {{if $c.PPPoE}}checked{{end}}> Pelanggan PPPoE putus &amp; tersambung lagi</label>
+    <div class="frow"><span>Lapor setelah</span><div class="inl"><input name="pppoe_after" type="number" min="1" max="720" value="{{$c.PPPoEAfter}}"><span class="muted small">menit putus (hindari laporan saat reconnect sebentar)</span></div></div>
+    <label class="chk"><input type="checkbox" name="only_cust" {{if $c.OnlyCust}}checked{{end}}> Hanya pelanggan yang terdaftar di Tagihan</label>
+    <div class="frow"><span>Gangguan massal</span><div class="inl">jika ≥ <input name="mass_count" type="number" min="2" max="1000" value="{{$c.MassCount}}"><span class="muted small">pelanggan putus bersamaan → satu pesan "gangguan massal"</span></div></div>
+    <label class="chk"><input type="checkbox" name="notify_cust" {{if $c.NotifyCust}}checked{{end}}> Kabari pelanggan terdampak saat gangguan massal dan saat pulih</label>
+    <div class="frow"><span>Pesan gangguan</span><textarea name="cust_down_msg" rows="3">{{$c.CustDownMsg}}</textarea></div>
+    <div class="frow"><span>Pesan pulih</span><textarea name="cust_up_msg" rows="3">{{$c.CustUpMsg}}</textarea></div>
+    <p class="muted small">Variabel: <code>{nama}</code> <code>{user}</code>. Nomor pelanggan diambil dari menu Tagihan.</p>
+  </div>
+  <div class="card">
+    <h3>{{icon "chart"}} Ringkasan harian</h3>
+    <label class="chk"><input type="checkbox" name="daily" {{if $c.Daily}}checked{{end}}> Kirim ringkasan setiap hari</label>
+    <div class="frow"><span>Jam kirim</span><div class="inl"><input name="daily_hour" type="number" min="0" max="23" value="{{$c.DailyHour}}"><span class="muted small">.00 — uptime, CPU, user aktif, PPPoE online, penjualan voucher, tagihan belum bayar</span></div></div>
+  </div>
+</div>
+</div>
+</form>
+
+<div class="card">
+  <div class="row" style="justify-content:space-between"><h3 style="margin:0">{{icon "file"}} Riwayat notifikasi</h3>
+    <span class="muted small">{{if $d.Watching}}Pemantauan berjalan{{if $d.Down}} · PPPoE putus: {{join $d.Down ", "}}{{end}}{{else}}Pemantauan mulai ±1 menit setelah diaktifkan{{end}}</span></div>
+  <div class="scroll"><table class="tbl"><thead><tr><th>Waktu</th><th>Jenis</th><th>Nomor</th><th>Pelanggan</th><th>Status</th></tr></thead><tbody>
+  {{range $d.Logs}}<tr><td>{{.At}}</td><td>{{alertKind .Kind}}</td><td>{{.Phone}}</td><td>{{.Secret}}</td><td>{{if eq .Status "ok"}}<span class="badge b-lunas">terkirim</span>{{else}}<span class="badge b-isolir" title="{{.Error}}">gagal</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="5" class="empty">Belum ada notifikasi.</td></tr>{{end}}</tbody></table></div>
+</div>
+{{end}}

@@ -30,7 +30,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.6.0"
+const Version = "0.7.0"
 
 type Server struct {
 	st       *store.Store
@@ -43,6 +43,7 @@ type Server struct {
 	cache    memCache
 	wa       Messenger
 	wg       *wgs.Manager
+	alerts   alertMgr
 }
 
 type session struct {
@@ -76,6 +77,7 @@ func New(st *store.Store) (*Server, error) {
 	go s.gc()
 	if !noWorker {
 		go s.billingWorker()
+		go s.alertWorker()
 	}
 	return s, nil
 }
@@ -103,10 +105,28 @@ var funcs = template.FuncMap{
 		m = strings.ToLower(m)
 		return strings.Contains(m, "failed") || strings.Contains(m, "error")
 	},
-	"money":  fmtMoney,
-	"add":    func(a, b int) int { return a + b },
-	"get":    func(m map[string]string, k string) string { return m[k] },
-	"join":   strings.Join,
+	"money": fmtMoney,
+	"add":   func(a, b int) int { return a + b },
+	"get":   func(m map[string]string, k string) string { return m[k] },
+	"join":  strings.Join,
+	"hasItem": func(list, item string) bool {
+		for _, x := range splitList(list) {
+			if x == item {
+				return true
+			}
+		}
+		return false
+	},
+	"alertKind": func(k string) string {
+		m := map[string]string{"alert:router_down": "Router mati", "alert:router_up": "Router online", "alert:reboot": "Router restart",
+			"alert:ppp_down": "PPPoE putus", "alert:ppp_up": "PPPoE tersambung", "alert:mass_down": "Gangguan massal",
+			"alert:iface_down": "Interface down", "alert:iface_up": "Interface up", "alert:cpu": "CPU tinggi", "alert:mem": "RAM menipis",
+			"alert:harian": "Ringkasan harian", "alert:uji": "Pesan uji", "gangguan": "Info gangguan ke pelanggan", "pulih": "Info pulih ke pelanggan"}
+		if v := m[k]; v != "" {
+			return v
+		}
+		return k
+	},
 	"lower":  strings.ToLower,
 	"eq2":    func(a, b string) bool { return a == b },
 	"ver":    func() string { return Version },
@@ -484,6 +504,8 @@ func (s *Server) Handler() http.Handler {
 	r("POST /ppp/active/remove", s.pppActiveRemove)
 	r("GET /ppp/inactive", s.pppInactive)
 
+	r("GET /alerts", s.alertPage)
+	r("POST /alerts", s.alertSave)
 	r("GET /billing", s.billing)
 	r("POST /billing/config", s.billingConfigSave)
 	r("POST /billing/customer", s.billingCustomerSave)
