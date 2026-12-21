@@ -219,19 +219,26 @@ func remindDue(cfg store.BillingConfig, daysToDue int, sentAfter int) (bool, str
 	return false, ""
 }
 
-// runReminders: dipanggil worker; kirim pengingat otomatis sesuai jadwal, maksimal sekali per hari per pelanggan.
-func (s *Server) runReminders(rt *store.Router, c ros.Client) (sent int) {
+type reminderJob struct {
+	cu         *store.Customer
+	kind, text string
+	period     string
+}
+
+// planReminders menyusun pengingat yang jatuh jadwal hari ini (butuh koneksi router hanya untuk jam).
+func (s *Server) planReminders(rt *store.Router, c ros.Client) []reminderJob {
 	cfg := s.st.BillingConfig(rt.ID)
 	if !cfg.RemindAuto || s.wa == nil || !s.wa.Connected() {
-		return 0
+		return nil
 	}
 	now := s.rnow(rt, c)
 	if h := now.Hour(); h < cfg.RemindFrom || h >= cfg.RemindTo {
-		return 0
+		return nil
 	}
 	period, day := now.Format("2006-01"), now.Format("2006-01-02")
 	paid := s.st.PaidPeriods(rt.ID)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
+	var jobs []reminderJob
 	for _, cu := range s.st.Customers(rt.ID) {
 		if !cu.Active || cu.Phone == "" || paid[cu.Secret][period] {
 			continue
@@ -242,13 +249,26 @@ func (s *Server) runReminders(rt *store.Router, c ros.Client) (sent int) {
 		if !ok || s.st.WASentCount(rt.ID, cu.Secret, period, kind, day) > 0 {
 			continue
 		}
+		jobs = append(jobs, reminderJob{cu: cu, kind: kind, period: period, text: billMsg(cfg.WATemplate, rt, cu, now, due, cu.Fee)})
+	}
+	return jobs
+}
+
+// sendReminders mengirim pengingat; dipanggil SETELAH koneksi router dilepas (tiap pesan berjeda 6–15 detik).
+func (s *Server) sendReminders(rt *store.Router, jobs []reminderJob) (sent int) {
+	for _, j := range jobs {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-		if err := s.sendBill(ctx, rt, cu, kind, period, billMsg(cfg.WATemplate, rt, cu, now, due, cu.Fee)); err == nil {
+		if err := s.sendBill(ctx, rt, j.cu, j.kind, j.period, j.text); err == nil {
 			sent++
 		} else {
-			log.Printf("pengingat WA %s/%s: %v", rt.Session, cu.Secret, err)
+			log.Printf("pengingat WA %s/%s: %v", rt.Session, j.cu.Secret, err)
 		}
 		cancel()
 	}
 	return sent
+}
+
+// runReminders: rencana + kirim (dipakai tes).
+func (s *Server) runReminders(rt *store.Router, c ros.Client) int {
+	return s.sendReminders(rt, s.planReminders(rt, c))
 }

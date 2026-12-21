@@ -39,6 +39,8 @@ mkdir -p "$APP_DIR/data" && chown -R mikhmon:mikhmon "$APP_DIR/data" && chmod 70
 MG_ADDR=:8080
 MG_DATA=$APP_DIR/data
 TZ=Asia/Jakarta
+# IP reverse proxy (NPMplus/Nginx) agar batas login memakai IP pengguna asli:
+#MG_TRUSTED_PROXY=192.168.10.5
 CONF
 
 cat > /etc/systemd/system/$SVC.service <<UNIT

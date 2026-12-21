@@ -37,6 +37,8 @@ type pppTrack struct {
 
 // monState: status per router di memori (diulang dari awal bila aplikasi restart).
 type monState struct {
+	mu          sync.Mutex // diakses worker pemantau, halaman, dan bot sekaligus
+	pending     []pendingMsg
 	started     bool
 	downSince   time.Time
 	downAlerted bool
@@ -50,6 +52,13 @@ type monState struct {
 	cpuAlerted  bool
 	memLow      int
 	memAlerted  bool
+}
+
+// pendingMsg: notifikasi admin yang gagal terkirim (WA putus), dicoba lagi tiap putaran.
+type pendingMsg struct {
+	At   time.Time
+	Kind string
+	Text string
 }
 
 type alertMsg struct {
@@ -86,7 +95,11 @@ func names(list []string) string {
 
 // step membandingkan pengamatan baru dengan status sebelumnya dan menghasilkan pesan.
 // Fungsi murni (tanpa jaringan) supaya mudah diuji.
-func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob observation) []alertMsg {
+//
+// quiet = jam tenang: pesan ringan tidak dianggap terkirim, jadi tetap dilaporkan setelah jam tenang usai.
+func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob observation, quiet bool) []alertMsg {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	var out []alertMsg
 	hhmm := func(t time.Time) string { return t.Format("15:04") }
 	// --- router tidak terjangkau ---
@@ -152,11 +165,16 @@ func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob
 				m.ppp[name] = tr
 			}
 			if !tr.Alerted && now.Sub(tr.DownAt) >= time.Duration(max(cfg.PPPoEAfter, 1))*time.Minute {
-				tr.Alerted = true
 				downNow = append(downNow, name)
 			}
 		}
-		if mc := max(cfg.MassCount, 2); len(downNow) >= mc {
+		mass := len(downNow) >= max(cfg.MassCount, 2)
+		if mass || !quiet {
+			for _, n := range downNow {
+				m.ppp[n].Alerted = true
+			}
+		}
+		if mass {
 			msg := alertMsg{Kind: "mass_down", Critical: true, Text: fmt.Sprintf(
 				"🚨 *Gangguan massal di %s*\n%d pelanggan PPPoE terputus hampir bersamaan: %s.\nKemungkinan ODP/kabel distribusi, perangkat di jalur, atau listrik area.",
 				session, len(downNow), names(downNow))}
@@ -167,7 +185,7 @@ func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob
 				}
 			}
 			out = append(out, msg)
-		} else if len(downNow) > 0 {
+		} else if len(downNow) > 0 && !quiet {
 			var parts []string
 			for _, n := range downNow {
 				parts = append(parts, fmt.Sprintf("%s (sejak %s)", n, hhmm(m.ppp[n].DownAt)))
@@ -210,7 +228,7 @@ func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob
 		} else if ob.CPU < max(cfg.CPUMax, 50)-10 {
 			m.cpuHigh, m.cpuAlerted = 0, false
 		}
-		if m.cpuHigh >= 3 && !m.cpuAlerted {
+		if m.cpuHigh >= 3 && !m.cpuAlerted && !quiet {
 			m.cpuAlerted = true
 			out = append(out, alertMsg{Kind: "cpu", Text: fmt.Sprintf("🔥 CPU router %s tinggi: *%d%%* selama beberapa menit. Internet pelanggan bisa melambat.", session, ob.CPU)})
 		}
@@ -219,13 +237,24 @@ func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob
 		} else {
 			m.memLow, m.memAlerted = 0, false
 		}
-		if m.memLow >= 3 && !m.memAlerted {
+		if m.memLow >= 3 && !m.memAlerted && !quiet {
 			m.memAlerted = true
 			out = append(out, alertMsg{Kind: "mem", Text: fmt.Sprintf("💾 RAM router %s menipis: tersisa *%d%%*. Pertimbangkan restart terjadwal.", session, ob.MemFreePct)})
 		}
 	}
 	m.started = true
 	return out
+}
+
+// snapshot: salinan status untuk ditampilkan (aman dipanggil bersamaan dengan worker).
+func (m *monState) snapshot() (started bool, down map[string]time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	down = make(map[string]time.Time, len(m.ppp))
+	for n, tr := range m.ppp {
+		down[n] = tr.DownAt
+	}
+	return m.started, down
 }
 
 // ---------- worker ----------
@@ -372,6 +401,7 @@ func (s *Server) sendCust(rt *store.Router, tpl string, secrets []string, kind s
 }
 
 // checkAlerts: satu putaran pemantauan untuk satu router.
+// Koneksi router dilepas sebelum mengirim WA (pengiriman diberi jeda 6–15 detik per pesan).
 func (s *Server) checkAlerts(rt *store.Router, now time.Time) {
 	cfg := s.st.AlertConfig(rt.ID)
 	if !cfg.Enabled {
@@ -381,16 +411,43 @@ func (s *Server) checkAlerts(rt *store.Router, now time.Time) {
 	ob, c, release := s.observe(rt, cfg)
 	local := now
 	if c != nil {
-		local = now.Add(s.rnow(rt, c).Sub(time.Now()))
-	} else if v, ok := s.cache.get(rkey(rt, "clockoff")); ok {
-		local = now.Add(v.(time.Duration))
+		s.rnow(rt, c) // memastikan selisih jam router ter-cache
 	}
-	msgs := m.step(local, rt.Session, cfg, ob)
+	if v, ok := s.cache.get(rkey(rt, "clockoff")); ok {
+		local = now.Add(v.(time.Duration)) // selisih tetap, jadi durasi antar putaran akurat
+	}
 	quiet := inQuiet(local.Hour(), cfg.QuietFrom, cfg.QuietTo)
+	msgs := m.step(local, rt.Session, cfg, ob, quiet)
+	// ringkasan harian disusun selagi koneksi masih dipegang
+	dailyKey, daily := fmt.Sprintf("alert_daily:%d", rt.ID), ""
+	if c != nil && cfg.Daily && local.Hour() == cfg.DailyHour && s.st.Setting(dailyKey, "") != local.Format("2006-01-02") {
+		daily, _ = s.dailySummary(rt, c, local)
+	}
+	if release != nil {
+		release()
+	}
+
+	// coba lagi notifikasi yang tertunda (maks 1 jam)
+	m.mu.Lock()
+	pend := m.pending
+	m.pending = nil
+	m.mu.Unlock()
+	var failed []pendingMsg
+	for _, p := range pend {
+		if now.Sub(p.At) > time.Hour {
+			continue
+		}
+		if n, _ := s.sendAlert(rt, cfg, p.Kind, p.Text); n == 0 {
+			failed = append(failed, p)
+		}
+	}
 	for _, msg := range msgs {
-		if msg.Text != "" && (msg.Critical || !quiet) {
-			if _, err := s.sendAlert(rt, cfg, msg.Kind, msg.Text); err != nil {
-				log.Printf("notifikasi %s: %v", rt.Session, err)
+		if msg.Text != "" {
+			text := msg.Text
+			if n, err := s.sendAlert(rt, cfg, msg.Kind, text); n == 0 {
+				log.Printf("notifikasi %s: %v (dicoba lagi)", rt.Session, err)
+				failed = append(failed, pendingMsg{At: now, Kind: msg.Kind,
+					Text: text + "\n_(tertunda, kejadian pukul " + local.Format("15:04") + ")_"})
 			}
 		}
 		if cfg.NotifyCust && s.wa != nil && s.wa.Connected() {
@@ -402,19 +459,15 @@ func (s *Server) checkAlerts(rt *store.Router, now time.Time) {
 			}
 		}
 	}
-	// ringkasan harian
-	if c != nil && cfg.Daily && local.Hour() == cfg.DailyHour {
-		key := fmt.Sprintf("alert_daily:%d", rt.ID)
-		if day := local.Format("2006-01-02"); s.st.Setting(key, "") != day {
-			if text, err := s.dailySummary(rt, c, local); err == nil {
-				if n, _ := s.sendAlert(rt, cfg, "harian", text); n > 0 {
-					s.st.SetSetting(key, day)
-				}
-			}
-		}
+	if len(failed) > 0 {
+		m.mu.Lock()
+		m.pending = append(failed, m.pending...)
+		m.mu.Unlock()
 	}
-	if release != nil {
-		release()
+	if daily != "" {
+		if n, _ := s.sendAlert(rt, cfg, "harian", daily); n > 0 {
+			s.st.SetSetting(dailyKey, local.Format("2006-01-02"))
+		}
 	}
 }
 
@@ -448,9 +501,9 @@ func (s *Server) dailySummary(rt *store.Router, c ros.Client, now time.Time) (st
 		}
 		fmt.Fprintf(&b, "• Tagihan PPPoE: %d belum bayar, %d lewat jatuh tempo\n", unpaid, late)
 	}
-	if m := s.monState(rt.ID); len(m.ppp) > 0 {
+	if _, dm := s.monState(rt.ID).snapshot(); len(dm) > 0 {
 		var down []string
-		for n := range m.ppp {
+		for n := range dm {
 			down = append(down, n)
 		}
 		fmt.Fprintf(&b, "• PPPoE masih putus: %s\n", names(down))
@@ -497,14 +550,14 @@ func (s *Server) alertPage(w http.ResponseWriter, r *http.Request, rt *store.Rou
 			ifs = append(ifs, it["name"])
 		}
 	}
-	m := s.monState(rt.ID)
+	started, dm := s.monState(rt.ID).snapshot()
 	var down []string
-	for n, tr := range m.ppp {
-		down = append(down, n+" ("+durID(time.Since(tr.DownAt))+")")
+	for n, at := range dm {
+		down = append(down, n+" ("+durID(time.Since(at))+")")
 	}
 	sort.Strings(down)
 	s.render(w, r, "alerts", &Page{Title: "Notifikasi Gangguan", Router: rt, Active: "alerts", Data: map[string]any{
-		"C": cfg, "Logs": logs, "Ifs": ifs, "WAOK": s.wa != nil && s.wa.Connected(), "Down": down, "Watching": m.started,
+		"C": cfg, "Logs": logs, "Ifs": ifs, "WAOK": s.wa != nil && s.wa.Connected(), "Down": down, "Watching": started,
 	}})
 }
 

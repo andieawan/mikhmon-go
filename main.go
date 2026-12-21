@@ -35,6 +35,7 @@ func main() {
 	addr := flag.String("addr", env("MG_ADDR", ":8080"), "alamat listen")
 	data := flag.String("data", env("MG_DATA", "./data"), "folder data (SQLite & kunci)")
 	reset := flag.String("reset-password", "", "reset password admin: -reset-password username:passwordbaru")
+	proxies := flag.String("trusted-proxy", env("MG_TRUSTED_PROXY", ""), "IP/CIDR reverse proxy tepercaya (mis. NPMplus), pisahkan koma; header X-Forwarded-For/X-Real-IP darinya dipakai sebagai IP klien")
 	flag.Parse()
 
 	st, err := store.Open(*data)
@@ -60,6 +61,9 @@ func main() {
 	srv, err := web.New(st)
 	if err != nil {
 		log.Fatal(err)
+	}
+	if err := srv.SetTrustedProxies(*proxies); err != nil {
+		log.Fatalf("-trusted-proxy: %v", err)
 	}
 	if m, err := wa.Open(st.DataDir()); err != nil {
 		log.Printf("WhatsApp tidak aktif: %v", err)

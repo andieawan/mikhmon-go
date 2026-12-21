@@ -15,6 +15,8 @@ import (
 	"math"
 	"mikhmon-go/internal/wgs"
 	"net/http"
+	"net/netip"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -30,7 +32,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.8.0"
+const Version = "0.8.1"
 
 type Server struct {
 	st       *store.Store
@@ -43,6 +45,8 @@ type Server struct {
 	cache    memCache
 	wa       Messenger
 	wg       *wgs.Manager
+	proxies  []netip.Prefix
+	setupAny bool
 	alerts   alertMgr
 	bot      botState
 }
@@ -75,6 +79,7 @@ func New(st *store.Store) (*Server, error) {
 		return nil, err
 	}
 	wgDialFn = s.wg.DialContext
+	s.setupAny = os.Getenv("MG_SETUP_ANY") == "1"
 	s.wgSync() // galat (mis. port UDP terpakai) ditampilkan di halaman WireGuard
 	go s.gc()
 	if !noWorker {
@@ -256,10 +261,64 @@ func (s *Server) flash(r *http.Request, msg string) {
 	}
 }
 
-func clientIP(r *http.Request) string {
-	ip := r.RemoteAddr
-	if i := strings.LastIndexByte(ip, ':'); i > 0 {
-		ip = ip[:i]
+// SetTrustedProxies: daftar IP/CIDR reverse proxy (mis. NPMplus). Hanya dari alamat ini header
+// X-Real-IP / X-Forwarded-For dipercaya; selain itu IP koneksi langsung yang dipakai.
+func (s *Server) SetTrustedProxies(list string) error {
+	s.proxies = nil
+	for _, f := range splitList(list) {
+		if !strings.Contains(f, "/") {
+			a, err := netip.ParseAddr(f)
+			if err != nil {
+				return err
+			}
+			s.proxies = append(s.proxies, netip.PrefixFrom(a, a.BitLen()))
+			continue
+		}
+		p, err := netip.ParsePrefix(f)
+		if err != nil {
+			return err
+		}
+		s.proxies = append(s.proxies, p.Masked())
+	}
+	return nil
+}
+
+func remoteAddr(r *http.Request) netip.Addr {
+	ap, err := netip.ParseAddrPort(r.RemoteAddr)
+	if err != nil {
+		a, _ := netip.ParseAddr(r.RemoteAddr)
+		return a.Unmap()
+	}
+	return ap.Addr().Unmap()
+}
+
+// clientIP: IP pengguna sebenarnya (memperhitungkan reverse proxy tepercaya).
+func (s *Server) clientIP(r *http.Request) netip.Addr {
+	ip := remoteAddr(r)
+	trusted := func(a netip.Addr) bool {
+		for _, p := range s.proxies {
+			if p.Contains(a) {
+				return true
+			}
+		}
+		return false
+	}
+	if !trusted(ip) {
+		return ip
+	}
+	if a, err := netip.ParseAddr(strings.TrimSpace(r.Header.Get("X-Real-IP"))); err == nil {
+		return a.Unmap()
+	}
+	// X-Forwarded-For: ambil alamat paling kanan yang bukan proxy tepercaya
+	parts := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+	for i := len(parts) - 1; i >= 0; i-- {
+		a, err := netip.ParseAddr(strings.TrimSpace(parts[i]))
+		if err != nil {
+			break
+		}
+		if a = a.Unmap(); !trusted(a) {
+			return a
+		}
 	}
 	return ip
 }

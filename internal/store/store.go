@@ -341,6 +341,12 @@ func (s *Store) Setting(key, def string) string {
 	return v
 }
 
+// DeleteSettingsPrefix menghapus semua pengaturan yang kuncinya diawali prefix.
+func (s *Store) DeleteSettingsPrefix(prefix string) error {
+	_, err := s.db.Exec(`DELETE FROM settings WHERE substr(key,1,?)=?`, len(prefix), prefix)
+	return err
+}
+
 func (s *Store) SetSetting(key, val string) error {
 	_, err := s.db.Exec(`INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value`, key, val)
 	return err

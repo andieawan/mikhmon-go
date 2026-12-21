@@ -63,6 +63,11 @@ const isoToClassic = `:local mons ("jan","feb","mar","apr","may","jun","jul","au
 // OnLogin membuat script on-login profile yang kompatibel Mikhmon & ROS v6/v7.
 func OnLogin(profile string, m ProfileMeta) string {
 	price, sprice, validity := rosSafe(m.Price), rosSafe(m.SellPrice), rosSafe(m.Validity)
+	switch m.ExpMode { // nilai bisa berasal dari script lama di router: hanya mode yang dikenal
+	case "rem", "ntf", "remc", "ntfc", "0", "":
+	default:
+		m.ExpMode = "0"
+	}
 	lockFlag := "Disable"
 	lock := ""
 	if m.Lock == "Enable" {

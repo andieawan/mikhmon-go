@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"regexp"
 	"strconv"
 	"strings"
@@ -17,9 +18,23 @@ var reSession = regexp.MustCompile(`^[A-Za-z0-9._-]{1,40}$`)
 
 // ---------- setup & login ----------
 
+// setupAllowed: pembuatan admin pertama hanya dari jaringan lokal (LAN/VPN), kecuali MG_SETUP_ANY=1.
+func (s *Server) setupAllowed(w http.ResponseWriter, r *http.Request) bool {
+	ip := s.clientIP(r)
+	cgnat := netip.MustParsePrefix("100.64.0.0/10")
+	if s.setupAny || ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || cgnat.Contains(ip) {
+		return true
+	}
+	http.Error(w, "Setup awal hanya bisa dari jaringan lokal. Buka dari LAN, atau jalankan dengan MG_SETUP_ANY=1.", http.StatusForbidden)
+	return false
+}
+
 func (s *Server) setupForm(w http.ResponseWriter, r *http.Request) {
 	if s.st.HasAdmin() {
 		redirect(w, r, "/login")
+		return
+	}
+	if !s.setupAllowed(w, r) {
 		return
 	}
 	s.render(w, r, "setup", &Page{Title: "Setup Awal"})
@@ -28,6 +43,9 @@ func (s *Server) setupForm(w http.ResponseWriter, r *http.Request) {
 func (s *Server) setupSave(w http.ResponseWriter, r *http.Request) {
 	if s.st.HasAdmin() {
 		redirect(w, r, "/login")
+		return
+	}
+	if !s.setupAllowed(w, r) {
 		return
 	}
 	r.ParseForm()
@@ -67,7 +85,7 @@ func (s *Server) loginForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
-	ip := clientIP(r)
+	ip := s.clientIP(r).String()
 	s.mu.Lock()
 	f := s.fails[ip]
 	if f != nil && time.Now().Before(f.until) {
@@ -129,7 +147,7 @@ func (s *Server) accountForm(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) accountSave(w http.ResponseWriter, r *http.Request) {
-	_, ss := s.getSession(r)
+	tok, ss := s.getSession(r)
 	name := s.st.AdminName(ss.AdminID)
 	if _, ok := s.st.CheckAdmin(name, r.FormValue("old")); !ok {
 		s.render(w, r, "account", &Page{Title: "Akun Admin", Flash: "Password lama salah."})
@@ -144,7 +162,15 @@ func (s *Server) accountSave(w http.ResponseWriter, r *http.Request) {
 		s.errorPage(w, r, nil, err)
 		return
 	}
-	s.flash(r, "Password berhasil diganti.")
+	// keluarkan sesi lain milik admin ini (mis. perangkat lain yang mungkin bocor)
+	s.mu.Lock()
+	for k, v := range s.sessions {
+		if k != tok && v.AdminID == ss.AdminID {
+			delete(s.sessions, k)
+		}
+	}
+	s.mu.Unlock()
+	s.flash(r, "Password berhasil diganti. Sesi di perangkat lain sudah dikeluarkan.")
 	redirect(w, r, "/")
 }
 

@@ -106,6 +106,17 @@ journalctl -u mikhmon-go -f      # contoh: [ros rizky] print /ip/hotspot/user 82
 
 Waktu besar di semua perintah = jalur ke router yang lambat (mis. tunnel); gunakan IP lokal router bila memungkinkan.
 
+## Keamanan (disarankan)
+
+- **Pakai HTTPS.** Akses panel lewat reverse proxy (mis. NPMplus/Nginx) dengan sertifikat, jangan HTTP biasa dari luar LAN.
+  Agar hanya bisa diakses lewat proxy, jalankan dengan `MG_ADDR=127.0.0.1:8080` (proxy di mesin yang sama) atau batasi port 8080 di firewall.
+- **Beri tahu alamat proxy** supaya batas percobaan login memakai IP pengguna asli, bukan IP proxy:
+  `MG_TRUSTED_PROXY=192.168.10.5` (bisa beberapa, pisahkan koma, boleh CIDR). Tanpa ini, 5 kali salah password lewat proxy mengunci login semua orang selama 5 menit.
+- **Setup awal** (membuat admin pertama) hanya bisa dari jaringan lokal/VPN. Untuk server publik tanpa LAN, sementara set `MG_SETUP_ANY=1`.
+- Ganti password admin otomatis mengeluarkan sesi di perangkat lain.
+
+Untuk instalasi `install.sh`, tambahkan variabel di `/etc/default/mikhmon-go`, mis. `MG_TRUSTED_PROXY=192.168.10.5`, lalu `systemctl restart mikhmon-go`.
+
 ## Lupa password admin
 
 ```bash

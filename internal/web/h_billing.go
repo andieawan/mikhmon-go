@@ -146,8 +146,9 @@ func (s *Server) billingWorker() {
 				continue
 			}
 			iso, res, errs := s.checkBilling(rt, c)
-			sent := s.runReminders(rt, c)
-			release()
+			jobs := s.planReminders(rt, c)
+			release() // jangan tahan koneksi router selama jeda kirim WA
+			sent := s.sendReminders(rt, jobs)
 			if iso+res+sent > 0 || len(errs) > 0 {
 				log.Printf("tagihan %s: %d diisolir, %d dibuka, %d pengingat WA, galat: %v", rt.Session, iso, res, sent, errs)
 			}

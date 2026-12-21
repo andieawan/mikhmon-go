@@ -64,16 +64,23 @@ func isAdmin(cfg store.BotConfig, from string) bool {
 	return false
 }
 
-// botCustomer mencari pelanggan Tagihan dengan nomor ini (di semua router).
-func (s *Server) botCustomer(from string, routers []*store.Router) (*store.Router, *store.Customer) {
+type custRef struct {
+	rt *store.Router
+	cu *store.Customer
+}
+
+// botCustomers: semua pelanggan Tagihan dengan nomor ini (satu nomor bisa punya beberapa sambungan).
+func (s *Server) botCustomers(from string, routers []*store.Router) []custRef {
+	var out []custRef
 	for _, rt := range routers {
 		for _, cu := range s.st.Customers(rt.ID) {
 			if cu.Active && cu.Phone != "" && wa.NormalizePhone(cu.Phone) == from {
-				return rt, cu
+				out = append(out, custRef{rt, cu})
 			}
 		}
 	}
-	return nil, nil
+	sort.Slice(out, func(i, j int) bool { return out[i].cu.Secret < out[j].cu.Secret })
+	return out
 }
 
 // handleBot: titik masuk dari wa.Manager. Pengirim tak dikenal tidak dibalas.
@@ -93,9 +100,13 @@ func (s *Server) handleBot(from, text string) string {
 	case isAdmin(cfg, from):
 		reply = s.botAdmin(cfg, from, cmd, args, routers)
 	case cfg.Customers:
-		if rt, cu := s.botCustomer(from, routers); cu != nil {
-			reply = s.botCust(rt, cu, cmd)
+		var parts []string
+		for _, x := range s.botCustomers(from, routers) {
+			if r := s.botCust(x.rt, x.cu, cmd); r != "" && (len(parts) == 0 || r != botCustMenu) {
+				parts = append(parts, r)
+			}
 		}
+		reply = strings.Join(parts, "\n\n")
 	}
 	if reply != "" {
 		s.logWA(0, "", "", "bot:"+cmd, from, nil)
@@ -229,10 +240,10 @@ func (s *Server) botAdminCmd(cfg store.BotConfig, from string, rt *store.Router,
 		if len(off) > 0 {
 			msg += "\nTidak tersambung: " + names(off)
 		}
-		if m := s.monState(rt.ID); len(m.ppp) > 0 {
+		if _, dm := s.monState(rt.ID).snapshot(); len(dm) > 0 {
 			var dl []string
-			for n, tr := range m.ppp {
-				dl = append(dl, n+" "+durID(time.Since(tr.DownAt)))
+			for n, at := range dm {
+				dl = append(dl, n+" "+durID(time.Since(at)))
 			}
 			msg += "\nPutus sejak dipantau: " + names(dl)
 		}

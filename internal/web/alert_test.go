@@ -47,23 +47,23 @@ func TestMonitorStep(t *testing.T) {
 		return strings.Join(k, ",")
 	}
 	ob := observation{Uptime: time.Hour, CPU: 5, MemFreePct: 50, PPP: ppp("a", "b", "c", "d"), Ifaces: map[string]bool{"ether1": true}}
-	if got := m.step(t0, "rz", cfg, ob); len(got) != 0 {
+	if got := m.step(t0, "rz", cfg, ob, false); len(got) != 0 {
 		t.Fatalf("awal: %v", kinds(got))
 	}
 	// a putus 4 menit: belum dilaporkan; 5 menit: dilaporkan
 	ob.PPP = ppp("b", "c", "d")
-	m.step(t0.Add(time.Minute), "rz", cfg, ob)
-	if got := m.step(t0.Add(5*time.Minute), "rz", cfg, ob); len(got) != 0 {
+	m.step(t0.Add(time.Minute), "rz", cfg, ob, false)
+	if got := m.step(t0.Add(5*time.Minute), "rz", cfg, ob, false); len(got) != 0 {
 		t.Fatalf("terlalu cepat: %v", kinds(got))
 	}
-	got := m.step(t0.Add(6*time.Minute), "rz", cfg, ob)
+	got := m.step(t0.Add(6*time.Minute), "rz", cfg, ob, false)
 	if kinds(got) != "ppp_down" || !strings.Contains(got[0].Text, "a (sejak 10:01)") {
 		t.Fatalf("ppp_down: %+v", got)
 	}
 	// b,c,d putus bersamaan -> gangguan massal + kabari pelanggan
 	ob.PPP = ppp("a")
-	m.step(t0.Add(7*time.Minute), "rz", cfg, ob)
-	got = m.step(t0.Add(12*time.Minute), "rz", cfg, ob)
+	m.step(t0.Add(7*time.Minute), "rz", cfg, ob, false)
+	got = m.step(t0.Add(12*time.Minute), "rz", cfg, ob, false)
 	if kinds(got) != "mass_down" {
 		t.Fatalf("massal: %v", kinds(got))
 	}
@@ -74,41 +74,41 @@ func TestMonitorStep(t *testing.T) {
 	}
 	// pulih -> pesan admin + pelanggan
 	ob.PPP = ppp("a", "b", "c", "d")
-	got = m.step(t0.Add(20*time.Minute), "rz", cfg, ob)
+	got = m.step(t0.Add(20*time.Minute), "rz", cfg, ob, false)
 	if kinds(got) != "ppp_up" || len(got[0].CustUp) != 3 || !strings.Contains(got[0].Text, "putus 13 menit") {
 		t.Fatalf("pulih: %+v", got)
 	}
 	// router tidak terjangkau 3 menit -> laporan sekali, lalu online
 	bad := observation{Err: errors.New("i/o timeout")}
-	m.step(t0.Add(21*time.Minute), "rz", cfg, bad)
-	if got := m.step(t0.Add(23*time.Minute), "rz", cfg, bad); len(got) != 0 {
+	m.step(t0.Add(21*time.Minute), "rz", cfg, bad, false)
+	if got := m.step(t0.Add(23*time.Minute), "rz", cfg, bad, false); len(got) != 0 {
 		t.Fatalf("down terlalu cepat")
 	}
-	if got := m.step(t0.Add(24*time.Minute), "rz", cfg, bad); kinds(got) != "router_down" || !got[0].Critical {
+	if got := m.step(t0.Add(24*time.Minute), "rz", cfg, bad, false); kinds(got) != "router_down" || !got[0].Critical {
 		t.Fatalf("down: %+v", got)
 	}
-	if got := m.step(t0.Add(25*time.Minute), "rz", cfg, bad); len(got) != 0 {
+	if got := m.step(t0.Add(25*time.Minute), "rz", cfg, bad, false); len(got) != 0 {
 		t.Fatal("down dobel")
 	}
 	ob.Uptime = 2 * time.Minute // sekalian restart
-	got = m.step(t0.Add(30*time.Minute), "rz", cfg, ob)
+	got = m.step(t0.Add(30*time.Minute), "rz", cfg, ob, false)
 	if kinds(got) != "router_up,reboot" || !strings.Contains(got[0].Text, "9 menit") {
 		t.Fatalf("up: %+v", got)
 	}
 	// interface down 2x berturut-turut, CPU tinggi 3x
 	ob.Ifaces, ob.CPU = map[string]bool{"ether1": false}, 97
 	ob.Uptime = 3 * time.Minute
-	m.step(t0.Add(31*time.Minute), "rz", cfg, ob)
+	m.step(t0.Add(31*time.Minute), "rz", cfg, ob, false)
 	ob.Uptime = 4 * time.Minute
-	got = m.step(t0.Add(32*time.Minute), "rz", cfg, ob)
+	got = m.step(t0.Add(32*time.Minute), "rz", cfg, ob, false)
 	ob.Uptime = 5 * time.Minute
-	got = append(got, m.step(t0.Add(33*time.Minute), "rz", cfg, ob)...)
+	got = append(got, m.step(t0.Add(33*time.Minute), "rz", cfg, ob, false)...)
 	if kinds(got) != "iface_down,cpu" {
 		t.Fatalf("iface/cpu: %v", kinds(got))
 	}
 	ob.Ifaces = map[string]bool{"ether1": true}
 	ob.Uptime = 6 * time.Minute
-	if got := m.step(t0.Add(34*time.Minute), "rz", cfg, ob); kinds(got) != "iface_up" {
+	if got := m.step(t0.Add(34*time.Minute), "rz", cfg, ob, false); kinds(got) != "iface_up" {
 		t.Fatalf("iface_up: %v", kinds(got))
 	}
 }

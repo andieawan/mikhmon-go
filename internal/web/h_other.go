@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -190,9 +191,39 @@ func (s *Server) sales(c ros.Client, month string, day string) ([]ros.Sale, erro
 	return out, nil
 }
 
+var reOwner = regexp.MustCompile(`^[a-z]{3}\d{4}$`)
+
+// monthSum: total penjualan satu bulan (owner "dec2026"). Bulan yang sudah lewat tidak berubah lagi,
+// jadi totalnya disimpan di SQLite dan tidak perlu diambil ulang dari router.
+func (s *Server) monthSum(rt *store.Router, c ros.Client, owner, current string) (float64, error) {
+	key := fmt.Sprintf("salesum:%d:%s", rt.ID, owner)
+	if owner != current {
+		if v, err := strconv.ParseFloat(s.st.Setting(key, ""), 64); err == nil {
+			return v, nil
+		}
+	}
+	list, err := c.Print("/system/script", map[string]string{"owner": owner}, "name", "comment")
+	if err != nil {
+		return 0, err
+	}
+	var sum float64
+	for _, it := range list {
+		if it["comment"] != "mikhmon" {
+			continue
+		}
+		if sl, ok := ros.ParseSale("", it["name"]); ok {
+			sum += sl.Price
+		}
+	}
+	if owner != current {
+		s.st.SetSetting(key, strconv.FormatFloat(sum, 'f', -1, 64))
+	}
+	return sum, nil
+}
+
 func (s *Server) reportMonth(r *http.Request, rt *store.Router, c ros.Client) string {
-	if m := r.URL.Query().Get("month"); len(m) == 7 {
-		return strings.ToLower(m)
+	if m := strings.ToLower(r.URL.Query().Get("month")); reOwner.MatchString(m) {
+		return m
 	}
 	return ros.MonthOwner(s.rnow(rt, c))
 }
@@ -205,34 +236,12 @@ type chartData struct {
 func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	month := s.reportMonth(r, rt, c)
 	day := r.URL.Query().Get("day")
-	// semua catatan penjualan sekali ambil: untuk tabel bulan ini + grafik 12 bulan
-	all, err := c.Print("/system/script", map[string]string{"comment": "mikhmon"}, ".id", "name", "owner", "source")
+	// hanya bulan terpilih yang diambil penuh (filter owner di router, bukan seluruh riwayat)
+	list, err := s.sales(c, month, day)
 	if err != nil {
 		s.errorPage(w, r, rt, err)
 		return
 	}
-	byMonth := map[string]float64{}
-	var list []ros.Sale
-	for _, it := range all {
-		sl, ok := ros.ParseSale(it[".id"], it["name"])
-		if !ok {
-			continue
-		}
-		owner := it["owner"]
-		if owner == "" && !sl.When.IsZero() {
-			owner = ros.MonthOwner(sl.When)
-		}
-		byMonth[owner] += sl.Price
-		if owner != month {
-			continue
-		}
-		if day != "" && it["source"] != day && sl.When.Format("2006-01-02") != day {
-			continue
-		}
-		list = append(list, sl)
-	}
-	sort.Slice(list, func(i, j int) bool { return list[i].When.After(list[j].When) })
-
 	var total float64
 	byProfile := map[string]float64{}
 	now := s.rnow(rt, c)
@@ -259,7 +268,12 @@ func (s *Server) report(w http.ResponseWriter, r *http.Request, rt *store.Router
 		m := ros.MonthOwner(time.Date(now.Year(), now.Month()-time.Month(i), 1, 0, 0, 0, 0, time.Local))
 		months = append([]string{m}, months...)
 		monthly.Labels = append(monthly.Labels, m[:3]+m[5:])
-		monthly.Values = append(monthly.Values, byMonth[m])
+		v, err := s.monthSum(rt, c, m, ros.MonthOwner(now))
+		if err != nil {
+			s.errorPage(w, r, rt, err)
+			return
+		}
+		monthly.Values = append(monthly.Values, v)
 	}
 	prof := chartData{}
 	keys := make([]string, 0, len(byProfile))
@@ -282,7 +296,7 @@ func (s *Server) reportCSV(w http.ResponseWriter, r *http.Request, rt *store.Rou
 	month := s.reportMonth(r, rt, c)
 	list, err := s.sales(c, month, r.URL.Query().Get("day"))
 	if err != nil {
-		http.Error(w, err.Error(), 502)
+		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv")
@@ -290,12 +304,14 @@ func (s *Server) reportCSV(w http.ResponseWriter, r *http.Request, rt *store.Rou
 	cw := csv.NewWriter(w)
 	cw.Write([]string{"Tanggal", "Jam", "Username", "Harga", "IP", "MAC", "Validity", "Profile", "Comment"})
 	for _, sl := range list {
-		cw.Write([]string{sl.Date, sl.Time, sl.User, fmt.Sprintf("%.0f", sl.Price), sl.IP, sl.MAC, sl.Validity, sl.Profile, sl.Comment})
+		cw.Write([]string{csvSafe(sl.Date), csvSafe(sl.Time), csvSafe(sl.User), fmt.Sprintf("%.0f", sl.Price), csvSafe(sl.IP),
+			csvSafe(sl.MAC), csvSafe(sl.Validity), csvSafe(sl.Profile), csvSafe(sl.Comment)})
 	}
 	cw.Flush()
 }
 
 func (s *Server) reportRemove(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
+	s.st.DeleteSettingsPrefix(fmt.Sprintf("salesum:%d:", rt.ID)) // total bulanan dihitung ulang
 	if err := c.Remove("/system/script", r.Form["id"]...); err != nil {
 		s.flash(r, "Gagal: "+err.Error())
 	}
@@ -399,4 +415,12 @@ func (s *Server) systemPower(w http.ResponseWriter, r *http.Request, rt *store.R
 // awalan "->: ". Baris berawalan itu disembunyikan agar log tidak dobel.
 func dupLog(it ros.Item) bool {
 	return strings.HasPrefix(it["message"], "->: ")
+}
+
+// csvSafe mencegah "formula injection" saat CSV dibuka di Excel/Sheets.
+func csvSafe(v string) string {
+	if v != "" && strings.ContainsRune("=+-@\t\r", rune(v[0])) {
+		return "'" + v
+	}
+	return v
 }
