@@ -114,9 +114,10 @@
   <a href="{{$r}}/ppp/inactive" class="{{if eq $.Active "ppp-inactive"}}on{{end}}">{{icon "user-x"}}Tidak Aktif</a>
   <a href="{{$r}}/ppp/profiles" class="{{if eq $.Active "ppp-profiles"}}on{{end}}">{{icon "list"}}Profiles</a>
   </details>
-  <details class="navgrp" data-g="sys" {{if or (eq $.Active "report") (eq $.Active "alerts") (eq $.Active "traffic") (eq $.Active "log") (eq $.Active "dhcp") (eq $.Active "scheduler")}}open data-cur{{end}}>
+  <details class="navgrp" data-g="sys" {{if or (eq $.Active "report") (eq $.Active "alerts") (eq $.Active "outages") (eq $.Active "traffic") (eq $.Active "log") (eq $.Active "dhcp") (eq $.Active "scheduler")}}open data-cur{{end}}>
   <summary class="grp">Laporan & Sistem{{icon "chev"}}</summary>
   <a href="{{$r}}/report" class="{{if eq $.Active "report"}}on{{end}}">{{icon "chart"}}Laporan Penjualan</a>
+  <a href="{{$r}}/outages" class="{{if eq $.Active "outages"}}on{{end}}">{{icon "activity"}}Gangguan Internet</a>
   <a href="{{$r}}/alerts" class="{{if eq $.Active "alerts"}}on{{end}}">{{icon "bell"}}Notifikasi Gangguan</a>
   <a href="{{$r}}/traffic" class="{{if eq $.Active "traffic"}}on{{end}}">{{icon "trending"}}Traffic</a>
   <a href="{{$r}}/log" class="{{if eq $.Active "log"}}on{{end}}">{{icon "file"}}Log</a>
@@ -155,6 +156,7 @@
   {{template "content" .}}
 </main>
 {{end}}
+<button type="button" id="totop" class="noprint" aria-label="Kembali ke atas" title="Kembali ke atas">{{icon "chev"}}</button>
 <div id="toasts" aria-live="polite">{{with .Flash}}<div class="toast">{{.}}</div>{{end}}</div>
 {{end}}
 </body>

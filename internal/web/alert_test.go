@@ -175,3 +175,53 @@ func TestAlertsPageAndCheck(t *testing.T) {
 		t.Fatal("riwayat tidak tampil")
 	}
 }
+
+func TestIncidentsRecorded(t *testing.T) {
+	st, _ := store.Open(t.TempDir())
+	app, _ := New(st)
+	rt := &store.Router{ID: 1, Session: "rz"}
+	m := &monState{}
+	cfg := store.AlertConfig{Enabled: true, DownAfter: 2, PPPoE: true, PPPoEAfter: 1, MassCount: 2}
+	t0 := time.Date(2026, 12, 22, 2, 20, 0, 0, time.Local)
+	up := observation{Uptime: time.Hour, PPP: map[string]bool{"a": true, "b": true, "c": true}}
+	m.step(t0, "rz", cfg, up, false)
+	app.saveIncidents(rt, m)
+	down := observation{Err: errors.New("dial tcp 1.2.3.4:9950: connect: connection refused")}
+	for i := 1; i <= 4; i++ {
+		m.step(t0.Add(time.Duration(i)*time.Minute), "rz", cfg, down, false)
+		app.saveIncidents(rt, m)
+	}
+	m.step(t0.Add(6*time.Minute), "rz", cfg, observation{Uptime: time.Hour + 6*time.Minute, PPP: map[string]bool{"a": true}}, false)
+	app.saveIncidents(rt, m)
+	m.step(t0.Add(8*time.Minute), "rz", cfg, observation{Uptime: time.Hour + 8*time.Minute, PPP: map[string]bool{"a": true}}, false)
+	app.saveIncidents(rt, m)
+	m.step(t0.Add(10*time.Minute), "rz", cfg, observation{Uptime: time.Minute, PPP: map[string]bool{"a": true, "b": true, "c": true}}, false)
+	app.saveIncidents(rt, m)
+	got := map[string]store.Incident{}
+	for _, in := range st.Incidents(1, "2026-12-01 00:00:00", "2027-01-01 00:00:00") {
+		got[in.Kind+":"+in.Target] = in
+	}
+	r := got["router:rz"]
+	if r.Started != "2026-12-22 02:21:00" || r.Ended != "2026-12-22 02:26:00" || !strings.Contains(r.Cause, "tunnel") {
+		t.Fatalf("router: %+v", r)
+	}
+	if b := got["ppp:b"]; b.Ended != "2026-12-22 02:30:00" {
+		t.Fatalf("ppp b: %+v (%v)", b, got)
+	}
+	var mass store.Incident
+	for k, v := range got {
+		if strings.HasPrefix(k, "mass:") {
+			mass = v
+		}
+	}
+	if mass.Ended != "2026-12-22 02:30:00" {
+		t.Fatalf("mass: %+v", mass)
+	}
+	var reboot bool
+	for k := range got {
+		reboot = reboot || strings.HasPrefix(k, "reboot:")
+	}
+	if !reboot {
+		t.Fatalf("restart tidak tercatat: %v", got)
+	}
+}

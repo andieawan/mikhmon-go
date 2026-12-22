@@ -8,6 +8,7 @@ import (
 	"os"
 	"strconv"
 	"testing"
+	"time"
 
 	"mikhmon-go/internal/store"
 )
@@ -63,6 +64,13 @@ func TestDemo(t *testing.T) {
 	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "andi", Fee: 150000, DueDay: 5, Active: true, Isolated: true, OrigProfile: "10M"})
 	st.AddPayment(1, store.Payment{Secret: "budi", Period: "2026-12", Amount: 150000})
 	st.AddPayment(1, store.Payment{Secret: "budi", Period: "2026-11", Amount: 150000})
+	{
+		d := time.Now().Format("2006-01-02")
+		st.OpenIncident(store.Incident{RouterID: 1, Key: "router", Kind: "router", Target: "rizky", Started: d + " 02:26:00", Ended: d + " 02:30:00", Cause: classifyErr("connection refused"), Detail: "dial tcp 64.235.41.107:9950: connect: connection refused"})
+		st.CloseIncident(1, "x", "")
+		st.OpenIncident(store.Incident{RouterID: 1, Key: "mass:1", Kind: "mass", Target: "3 pelanggan: andi, budi, siti", Started: d + " 06:10:00", Ended: d + " 06:42:00", Cause: "Banyak pelanggan putus bersamaan — ODP/kabel distribusi, perangkat di jalur (switch/OLT), atau listrik area"})
+		st.OpenIncident(store.Incident{RouterID: 1, Key: "ppp:siti", Kind: "ppp", Target: "siti", Started: d + " 08:01:00", Cause: "Pelanggan PPPoE terputus — perangkat pelanggan mati/listrik rumah, kabel/ODP, atau ONT bermasalah"})
+	}
 	st.AddPayment(1, store.Payment{Secret: "andi", Period: "2026-11", Amount: 150000})
 	st.SaveQuickPrint(&store.QuickPrint{RouterID: 1, Name: "10 x Rp1000", Qty: 10, Profile: "Rp1000", Mode: "vc", Length: 5, Charset: "lower1", Engine: "api", QR: true})
 	st.SaveQuickPrint(&store.QuickPrint{RouterID: 1, Name: "5 x Harian", Qty: 5, Profile: "Harian", Mode: "vc", Length: 6, Charset: "num", Engine: "api"})

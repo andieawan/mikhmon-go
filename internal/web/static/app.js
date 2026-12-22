@@ -134,3 +134,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       const img=$('#waqr');if(img&&j.qr)img.src='/wa/qr.png?t='+Date.now()}catch(e){}},3000)}
   drawCharts();let rt;addEventListener('resize',()=>{clearTimeout(rt);rt=setTimeout(drawCharts,150)});
 });
+
+// tombol kembali ke atas
+(function(){const b=document.getElementById('totop');if(!b)return;
+  const f=()=>b.classList.toggle('show',scrollY>400);addEventListener('scroll',f,{passive:true});f();
+  b.addEventListener('click',()=>scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));})();

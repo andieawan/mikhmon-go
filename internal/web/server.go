@@ -32,7 +32,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.9.19"
+const Version = "0.10.0"
 
 type Server struct {
 	botInbox []botIn
@@ -454,6 +454,11 @@ func (s *Server) auth(h http.HandlerFunc) http.HandlerFunc {
 
 // withRouter memuat router dari {rid} lalu membuka koneksi RouterOS.
 func (s *Server) withRouter(h func(http.ResponseWriter, *http.Request, *store.Router, ros.Client)) http.HandlerFunc {
+	return s.withRouterOpt(h, true)
+}
+
+// withRouterOpt: needConn=false untuk halaman yang hanya membaca database (tetap bisa dibuka saat router mati).
+func (s *Server) withRouterOpt(h func(http.ResponseWriter, *http.Request, *store.Router, ros.Client), needConn bool) http.HandlerFunc {
 	return s.auth(func(w http.ResponseWriter, r *http.Request) {
 		id, _ := strconv.ParseInt(r.PathValue("rid"), 10, 64)
 		rt, err := s.st.Router(id)
@@ -472,6 +477,10 @@ func (s *Server) withRouter(h func(http.ResponseWriter, *http.Request, *store.Ro
 				return
 			}
 			redirect(w, r, "/login?idle=1")
+			return
+		}
+		if !needConn {
+			h(w, r, rt, nil)
 			return
 		}
 		c, release, err := s.pool.acquire(rt)
@@ -580,6 +589,8 @@ func (s *Server) Handler() http.Handler {
 	r("POST /ppp/active/remove", s.pppActiveRemove)
 	r("GET /ppp/inactive", s.pppInactive)
 
+	mux.HandleFunc("GET /r/{rid}/outages", s.withRouterOpt(s.outagePage, false))
+	mux.HandleFunc("POST /r/{rid}/outages/delete", s.withRouterOpt(s.outageDelete, false))
 	r("GET /alerts", s.alertPage)
 	r("POST /alerts", s.alertSave)
 	r("GET /billing", s.billing)

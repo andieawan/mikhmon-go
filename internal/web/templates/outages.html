@@ -1,0 +1,38 @@
+{{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}
+{{if not $d.Enabled}}<div class="info">Pencatatan gangguan berjalan bersama <a href="{{$r}}/alerts">Notifikasi Gangguan</a>, yang saat ini <b>belum aktif</b>. Aktifkan dulu supaya gangguan tercatat di sini (pesan WA boleh dimatikan per jenisnya).</div>{{end}}
+{{if $d.Ongoing}}<div class="card" style="border-color:#e5484d">
+  <h3 style="margin:0 0 8px;color:#e5484d">{{icon "bell"}} Sedang terjadi ({{len $d.Ongoing}})</h3>
+  {{range $d.Ongoing}}<div class="frow"><span><b>{{.KindName}}</b> · {{.Target}}</span><span>sejak {{.StartStr}} ({{.Dur}}) <span class="muted small">— {{.Cause}}</span></span></div>{{end}}
+</div>{{else}}<div class="card"><b class="t-ok">{{icon "activity"}} Tidak ada gangguan yang sedang berlangsung.</b></div>{{end}}
+<div class="grid4">
+  <a class="tile red" href="?month={{$d.Month}}&kind=router"><b>{{index $d.Counts "router"}}×</b>Router tak terjangkau<small>total {{$d.RouterDown}} · terjangkau {{$d.Uptime}}%</small></a>
+  <a class="tile yellow" href="?month={{$d.Month}}&kind=mass"><b>{{index $d.Counts "mass"}}×</b>Gangguan massal</a>
+  <a class="tile blue" href="?month={{$d.Month}}&kind=ppp"><b>{{index $d.Counts "ppp"}}×</b>PPPoE putus</a>
+  <a class="tile green" href="?month={{$d.Month}}&kind=reboot"><b>{{index $d.Counts "reboot"}}×</b>Router restart<small>{{index $d.Counts "iface"}}× interface down</small></a>
+</div>
+{{if $d.Top}}<div class="card"><h3>{{icon "users"}} Pelanggan PPPoE paling sering putus — {{$d.Month}}</h3>
+  <div class="scroll"><table class="tbl small"><thead><tr><th>Pelanggan</th><th class="num">Putus</th><th class="num">Total durasi</th></tr></thead><tbody>
+  {{range $d.Top}}<tr><td>{{.Name}}</td><td class="num">{{.Count}}×</td><td class="num">{{.Dur}}</td></tr>{{end}}</tbody></table></div></div>{{end}}
+<form method="post" action="{{$r}}/outages/delete" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="month" value="{{$d.Month}}">
+  <div class="row toolbar">
+    <select onchange="location='?month='+this.value+'&kind={{$d.Kind}}'" aria-label="Bulan">{{range $d.Months}}<option {{if eq . $d.Month}}selected{{end}}>{{.}}</option>{{end}}</select>
+    <div class="chips"><a class="pill {{if eq $d.Kind ""}}on{{end}}" href="?month={{$d.Month}}">Semua ({{index $d.Counts "all"}})</a>
+      {{range $d.Kinds}}<a class="pill {{if eq $d.Kind .Key}}on{{end}}" href="?month={{$d.Month}}&kind={{.Key}}">{{.Name}} ({{index $d.Counts .Key}})</a>{{end}}</div>
+    <span class="selcount"></span><button class="btn sm danger" data-needsel disabled onclick="return confirm('Hapus catatan gangguan yang dicentang?')">{{icon "trash"}}Hapus</button>
+    <input class="tfilter" placeholder="Cari…" oninput="filterTable(this)">
+  </div>
+  <div class="scroll"><table class="tbl">
+  <thead><tr><th><input type="checkbox" onclick="checkAll(this)" aria-label="Pilih semua"></th><th>Mulai</th><th>Selesai</th><th>Durasi</th><th>Jenis</th><th>Yang terdampak</th><th>Kemungkinan penyebab</th></tr></thead>
+  <tbody>{{range $d.Rows}}<tr>
+    <td><input type="checkbox" name="id" value="{{.ID}}"></td>
+    <td class="nowrap">{{.StartStr}}</td>
+    <td class="nowrap">{{if .Ongoing}}<span class="badge b-isolir">berlangsung</span>{{else}}{{.EndStr}}{{end}}</td>
+    <td class="nowrap">{{.Dur}}</td>
+    <td><span class="badge {{if eq .Kind "router"}}b-isolir{{else if eq .Kind "mass"}}b-telat{{else if eq .Kind "reboot"}}b-lunas{{else}}b-belum{{end}}">{{.KindName}}</span></td>
+    <td>{{.Target}}</td>
+    <td class="small">{{.Cause}}{{with .Detail}}<br><span class="muted">{{.}}</span>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">Tidak ada gangguan tercatat {{if $d.Kind}}untuk jenis ini {{end}}pada {{$d.Month}}.</td></tr>{{end}}</tbody></table></div>
+  <p class="muted small">Dicatat otomatis setiap putaran pemantauan (sekitar 1 menit). Router dianggap tak terjangkau setelah melewati batas di Notifikasi Gangguan. Halaman ini tetap bisa dibuka walau router sedang mati.</p>
+</form>
+{{end}}

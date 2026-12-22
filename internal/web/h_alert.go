@@ -31,6 +31,7 @@ type observation struct {
 
 type pppTrack struct {
 	DownAt       time.Time
+	Recorded     bool // sudah dicatat di riwayat gangguan
 	Alerted      bool // admin sudah dikabari putus
 	CustNotified bool // pelanggan sudah dikabari gangguan massal
 }
@@ -52,6 +53,42 @@ type monState struct {
 	cpuAlerted  bool
 	memLow      int
 	memAlerted  bool
+	// riwayat gangguan
+	incOps    []incOp // dikuras oleh checkAlerts lalu disimpan ke database
+	oldClosed bool
+	downRec   bool
+	massKey   string
+	massNames []string
+}
+
+// incOp: perubahan riwayat gangguan (buka/tutup) hasil satu putaran pemantauan.
+type incOp struct {
+	CloseAll      bool
+	Close         string // key yang ditutup
+	Key, Kind     string
+	Target        string
+	Start, End    time.Time
+	Cause, Detail string
+}
+
+// classifyErr menerjemahkan galat koneksi menjadi kemungkinan penyebab yang mudah dipahami.
+func classifyErr(e string) string {
+	l := strings.ToLower(e)
+	switch {
+	case strings.Contains(l, "connection refused"):
+		return "Jalur tunnel/port API tertutup — router kemungkinan masih hidup, tapi tunnel ke router putus atau layanan API mati"
+	case strings.Contains(l, "no such host"):
+		return "Nama host router/tunnel tidak ditemukan (DNS)"
+	case strings.Contains(l, "network is unreachable") || strings.Contains(l, "no route to host"):
+		return "Server Mikhmon-Go tidak punya jalur ke router (jaringan server bermasalah)"
+	case strings.Contains(l, "cannot log in") || strings.Contains(l, "invalid user") || strings.Contains(l, "401") || strings.Contains(l, "unauthorized"):
+		return "Router menolak login API (username/password berubah?)"
+	case strings.Contains(l, "connection reset") || strings.Contains(l, "eof"):
+		return "Koneksi diputus di tengah jalan — internet router tidak stabil atau tunnel sedang tersambung ulang"
+	case strings.Contains(l, "timeout") || strings.Contains(l, "deadline") || strings.Contains(l, "handshake did not complete"):
+		return "Router tidak menjawab — listrik padam, internet/uplink router putus, atau router hang"
+	}
+	return "Router tidak terjangkau — listrik padam, internet/uplink putus, atau router hang"
 }
 
 // pendingMsg: notifikasi admin yang gagal terkirim (WA putus), dicoba lagi tiap putaran.
@@ -102,17 +139,26 @@ func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob
 	defer m.mu.Unlock()
 	var out []alertMsg
 	hhmm := func(t time.Time) string { return t.Format("15:04") }
+	if !m.oldClosed { // status sebelum aplikasi (re)start tidak diketahui: tutup catatan yang masih terbuka
+		m.oldClosed = true
+		m.incOps = append(m.incOps, incOp{CloseAll: true, End: now})
+	}
 	// --- router tidak terjangkau ---
 	if ob.Err != nil {
 		if m.downSince.IsZero() {
 			m.downSince = now
 		}
 		m.lastErr = ob.Err.Error()
+		if !m.downRec && now.Sub(m.downSince) >= time.Duration(max(cfg.DownAfter, 1))*time.Minute {
+			m.downRec = true
+			m.incOps = append(m.incOps, incOp{Key: "router", Kind: "router", Target: session, Start: m.downSince,
+				Cause: classifyErr(m.lastErr), Detail: m.lastErr})
+		}
 		if cfg.RouterDown && !m.downAlerted && now.Sub(m.downSince) >= time.Duration(max(cfg.DownAfter, 1))*time.Minute {
 			m.downAlerted = true
 			out = append(out, alertMsg{Kind: "router_down", Critical: true, Text: fmt.Sprintf(
-				"🔴 *Router %s tidak bisa dihubungi*\nSejak %s (%s).\nKemungkinan: listrik padam, internet/uplink putus, atau router hang.\nGalat: %s",
-				session, hhmm(m.downSince), durID(now.Sub(m.downSince)), m.lastErr)})
+				"🔴 *Router %s tidak bisa dihubungi*\nSejak %s (%s).\nKemungkinan: %s.\nGalat: %s",
+				session, hhmm(m.downSince), durID(now.Sub(m.downSince)), classifyErr(m.lastErr), m.lastErr)})
 		}
 		return out
 	}
@@ -121,9 +167,17 @@ func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob
 			out = append(out, alertMsg{Kind: "router_up", Critical: true, Text: fmt.Sprintf(
 				"🟢 *Router %s kembali online*\nTidak terjangkau %s (%s–%s).", session, durID(now.Sub(m.downSince)), hhmm(m.downSince), hhmm(now))})
 		}
-		m.downSince, m.downAlerted = time.Time{}, false
+		if m.downRec {
+			m.incOps = append(m.incOps, incOp{Close: "router", End: now})
+		}
+		m.downSince, m.downAlerted, m.downRec = time.Time{}, false, false
 	}
 	// --- restart ---
+	if m.started && ob.Uptime > 0 && ob.Uptime < m.uptime {
+		boot := now.Add(-ob.Uptime)
+		m.incOps = append(m.incOps, incOp{Key: "reboot:" + boot.Format("20060102150405"), Kind: "reboot", Target: session,
+			Start: boot, End: boot, Cause: "Router restart (listrik padam sesaat, restart manual, atau terjadwal)"})
+	}
 	if m.started && cfg.Reboot && ob.Uptime > 0 && ob.Uptime < m.uptime {
 		out = append(out, alertMsg{Kind: "reboot", Critical: true, Text: fmt.Sprintf(
 			"🔄 *Router %s baru saja restart*\nUptime sekarang %s. Jika bukan restart terjadwal, cek catu daya/listrik.", session, durID(ob.Uptime))})
@@ -145,6 +199,9 @@ func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob
 				continue
 			}
 			if tr := m.ppp[name]; tr != nil {
+				if tr.Recorded {
+					m.incOps = append(m.incOps, incOp{Close: "ppp:" + name, End: now})
+				}
 				if tr.Alerted {
 					upNow = append(upNow, fmt.Sprintf("%s (putus %s)", name, durID(now.Sub(tr.DownAt))))
 				}
@@ -167,12 +224,42 @@ func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob
 			if !tr.Alerted && now.Sub(tr.DownAt) >= time.Duration(max(cfg.PPPoEAfter, 1))*time.Minute {
 				downNow = append(downNow, name)
 			}
+			if !tr.Recorded && now.Sub(tr.DownAt) >= time.Duration(max(cfg.PPPoEAfter, 1))*time.Minute {
+				tr.Recorded = true
+				m.incOps = append(m.incOps, incOp{Key: "ppp:" + name, Kind: "ppp", Target: name, Start: tr.DownAt,
+					Cause: "Pelanggan PPPoE terputus — perangkat pelanggan mati/listrik rumah, kabel/ODP, atau ONT bermasalah"})
+			}
+		}
+		// gangguan massal selesai bila semua pelanggan yang terdampak sudah tersambung lagi
+		if m.massKey != "" {
+			still := false
+			for _, n := range m.massNames {
+				if m.ppp[n] != nil {
+					still = true
+					break
+				}
+			}
+			if !still {
+				m.incOps = append(m.incOps, incOp{Close: m.massKey, End: now})
+				m.massKey, m.massNames = "", nil
+			}
 		}
 		mass := len(downNow) >= max(cfg.MassCount, 2)
 		if mass || !quiet {
 			for _, n := range downNow {
 				m.ppp[n].Alerted = true
 			}
+		}
+		if mass && m.massKey == "" {
+			start := now
+			for _, n := range downNow {
+				if t := m.ppp[n].DownAt; t.Before(start) {
+					start = t
+				}
+			}
+			m.massKey, m.massNames = "mass:"+start.Format("20060102150405"), append([]string(nil), downNow...)
+			m.incOps = append(m.incOps, incOp{Key: m.massKey, Kind: "mass", Target: fmt.Sprintf("%d pelanggan: %s", len(downNow), names(downNow)),
+				Start: start, Cause: "Banyak pelanggan putus bersamaan — ODP/kabel distribusi, perangkat di jalur (switch/OLT), atau listrik area"})
 		}
 		if mass {
 			msg := alertMsg{Kind: "mass_down", Critical: true, Text: fmt.Sprintf(
@@ -208,6 +295,7 @@ func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob
 	for name, running := range ob.Ifaces {
 		if running {
 			if m.ifAlerted[name] {
+				m.incOps = append(m.incOps, incOp{Close: "if:" + name, End: now})
 				out = append(out, alertMsg{Kind: "iface_up", Critical: true, Text: fmt.Sprintf("🔌 Interface *%s* di %s sudah *UP* kembali.", name, session)})
 			}
 			m.ifDown[name], m.ifAlerted[name] = 0, false
@@ -216,6 +304,8 @@ func (m *monState) step(now time.Time, session string, cfg store.AlertConfig, ob
 		m.ifDown[name]++
 		if m.ifDown[name] >= 2 && !m.ifAlerted[name] { // 2x berturut-turut supaya tidak salah alarm
 			m.ifAlerted[name] = true
+			m.incOps = append(m.incOps, incOp{Key: "if:" + name, Kind: "iface", Target: name, Start: now,
+				Cause: "Interface tidak running — kabel/link ke perangkat di port itu putus atau perangkatnya mati"})
 			out = append(out, alertMsg{Kind: "iface_down", Critical: true, Text: fmt.Sprintf(
 				"🔌 Interface *%s* di %s *DOWN* (tidak running). Cek kabel/link ke perangkat di port itu.", name, session)})
 		}
@@ -418,6 +508,7 @@ func (s *Server) checkAlerts(rt *store.Router, now time.Time) {
 	}
 	quiet := inQuiet(local.Hour(), cfg.QuietFrom, cfg.QuietTo)
 	msgs := m.step(local, rt.Session, cfg, ob, quiet)
+	s.saveIncidents(rt, m)
 	// ringkasan harian disusun selagi koneksi masih dipegang
 	dailyKey, daily := fmt.Sprintf("alert_daily:%d", rt.ID), ""
 	if c != nil && cfg.Daily && local.Hour() == cfg.DailyHour && s.st.Setting(dailyKey, "") != local.Format("2006-01-02") {
@@ -616,4 +707,27 @@ func (s *Server) alertSave(w http.ResponseWriter, r *http.Request, rt *store.Rou
 	}
 	s.flash(r, msg)
 	redirect(w, r, fmt.Sprintf("/r/%d/alerts", rt.ID))
+}
+
+// saveIncidents menyimpan perubahan riwayat gangguan hasil putaran terakhir.
+func (s *Server) saveIncidents(rt *store.Router, m *monState) {
+	m.mu.Lock()
+	ops := m.incOps
+	m.incOps = nil
+	m.mu.Unlock()
+	f := func(t time.Time) string { return t.Format(store.TimeFmt) }
+	for _, op := range ops {
+		switch {
+		case op.CloseAll:
+			s.st.CloseAllIncidents(rt.ID, f(op.End), "waktu selesai perkiraan (aplikasi dimulai ulang)")
+		case op.Close != "":
+			s.st.CloseIncident(rt.ID, op.Close, f(op.End))
+		default:
+			in := store.Incident{RouterID: rt.ID, Key: op.Key, Kind: op.Kind, Target: op.Target, Started: f(op.Start), Cause: op.Cause, Detail: op.Detail}
+			if !op.End.IsZero() {
+				in.Ended = f(op.End)
+			}
+			s.st.OpenIncident(in)
+		}
+	}
 }
