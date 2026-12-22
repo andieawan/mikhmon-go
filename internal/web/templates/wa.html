@@ -47,6 +47,10 @@
   <div class="btngroup"><button class="btn primary">{{icon "save"}}Simpan</button></div>
   <details class="adv"><summary class="muted small">Daftar perintah admin</summary><pre class="code">status · ppp · cek &lt;nama&gt; · aktif · voucher &lt;profile&gt; [jumlah] · penjualan · tagihan
 bayar &lt;nama&gt; [nominal] · kick &lt;nama&gt; · reboot · router · pakai &lt;nama router&gt; · menu</pre></details>
+  <h4 style="margin:14px 0 6px">Pesan masuk terakhir</h4>
+  <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Dari</th><th>Pesan</th><th>Hasil</th></tr></thead><tbody>
+  {{range $d.Inbox}}<tr><td class="nowrap">{{.At}}</td><td>{{.From}}</td><td>{{.Text}}</td><td>{{if eq .Result "dibalas"}}<span class="badge b-lunas">dibalas</span>{{else}}<span class="muted">{{.Result}}</span>{{end}}</td></tr>
+  {{else}}<tr><td colspan="4" class="empty">Belum ada pesan masuk sejak aplikasi dijalankan.</td></tr>{{end}}</tbody></table></div>
 </form>
 <div class="card"><h3>{{icon "file"}} Log pesan terakhir</h3>
   <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Router</th><th>Pelanggan</th><th>Jenis</th><th>Nomor</th><th>Status</th></tr></thead><tbody>

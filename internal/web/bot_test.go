@@ -335,3 +335,22 @@ func TestArrearsFromStart(t *testing.T) {
 		t.Fatal("tanpa Start tidak boleh ada tunggakan lama")
 	}
 }
+
+func TestBotInboxReasons(t *testing.T) {
+	st, _ := store.Open(t.TempDir())
+	app, _ := New(st)
+	app.handleBot("628111", "menu")
+	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0812-222"})
+	app.handleBot("lid:999", "menu")
+	app.handleBot("628111", "menu")
+	if r := app.handleBot("62812222", "menu"); r == "" {
+		t.Fatal("admin harus dibalas")
+	}
+	in := app.botInboxList()
+	want := []string{"dibalas", "diabaikan: bukan nomor admin", "diabaikan: nomor pengirim tersembunyi", "diabaikan: bot belum diaktifkan"}
+	for i, w := range want {
+		if !strings.HasPrefix(in[i].Result, w) {
+			t.Fatalf("%d: %q", i, in[i].Result)
+		}
+	}
+}

@@ -32,9 +32,10 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.9.18"
+const Version = "0.9.19"
 
 type Server struct {
+	botInbox []botIn
 	st       *store.Store
 	pages    map[string]*template.Template
 	mu       sync.Mutex

@@ -85,9 +85,35 @@ func (s *Server) botCustomers(from string, routers []*store.Router) []custRef {
 }
 
 // handleBot: titik masuk dari wa.Manager. Pengirim tak dikenal tidak dibalas.
+// botIn: pesan masuk terakhir ke bot beserta alasannya (untuk diagnosis di halaman WhatsApp).
+type botIn struct{ At, From, Text, Result string }
+
+func (s *Server) noteBot(from, text, result string) {
+	if len(text) > 40 {
+		text = text[:40] + "…"
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.botInbox = append([]botIn{{time.Now().Format("02/01 15:04:05"), from, text, result}}, s.botInbox...)
+	if len(s.botInbox) > 15 {
+		s.botInbox = s.botInbox[:15]
+	}
+}
+
+func (s *Server) botInboxList() []botIn {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return append([]botIn(nil), s.botInbox...)
+}
+
 func (s *Server) handleBot(from, text string) string {
 	cfg := s.st.BotConfig()
 	if !cfg.Enabled {
+		s.noteBot(from, text, "diabaikan: bot belum diaktifkan")
+		return ""
+	}
+	if strings.HasPrefix(from, "lid:") {
+		s.noteBot(from, text, "diabaikan: nomor pengirim tersembunyi (LID) dan belum bisa dikenali — kirim ulang setelah nomor ini pernah dichat dari WA bot, atau simpan kontaknya")
 		return ""
 	}
 	routers, _ := s.st.Routers()
@@ -109,8 +135,16 @@ func (s *Server) handleBot(from, text string) string {
 		}
 		reply = strings.Join(parts, "\n\n")
 	}
-	if reply != "" {
+	switch {
+	case reply != "":
 		s.logWA(0, "", "", "bot:"+cmd, from, nil)
+		s.noteBot(from, text, "dibalas")
+	case isAdmin(cfg, from):
+		s.noteBot(from, text, "admin, tapi perintah tidak dikenali")
+	case !cfg.Customers:
+		s.noteBot(from, text, "diabaikan: bukan nomor admin")
+	default:
+		s.noteBot(from, text, "diabaikan: bukan nomor admin / pelanggan terdaftar")
 	}
 	return reply
 }

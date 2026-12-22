@@ -164,6 +164,9 @@ func (m *Manager) senderPhone(e *events.Message) string {
 			return pn.User
 		}
 	}
+	if ch := e.Info.Chat; ch.Server == types.DefaultUserServer { // chat pribadi: JID chat = nomor pengirim
+		return ch.User
+	}
 	return ""
 }
 
@@ -198,7 +201,10 @@ func (m *Manager) handleMessage(e *events.Message) {
 	}
 	text := strings.TrimSpace(msgText(e))
 	from := m.senderPhone(e)
-	if text == "" || from == "" || !m.allow(from) {
+	if from == "" { // nomor tersembunyi (LID) yang belum bisa dipetakan: tetap diteruskan supaya tercatat
+		from = "lid:" + e.Info.Sender.User
+	}
+	if text == "" || !m.allow(from) {
 		return
 	}
 	reply := handler(from, text)
