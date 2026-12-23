@@ -869,7 +869,13 @@ func (s *Server) printVouchers(w http.ResponseWriter, r *http.Request, rt *store
 		s.errorPage(w, r, rt, fmt.Errorf("template %s: %w", tpl, err))
 		return
 	}
-	s.render(w, r, "print", &Page{Title: "Cetak Voucher", Router: rt, Bare: true, Data: map[string]any{"V": vs, "Small": tpl == "small", "QR": withQR}})
+	// template kecil: 77 voucher per lembar F4 (7 kolom × 11 baris) → 154 voucher = 2 lembar
+	const perPage = 77
+	var pages [][]voucher
+	for i := 0; i < len(vs); i += perPage {
+		pages = append(pages, vs[i:min(i+perPage, len(vs))])
+	}
+	s.render(w, r, "print", &Page{Title: "Cetak Voucher", Router: rt, Bare: true, Data: map[string]any{"V": vs, "Pages": pages, "PerPage": perPage, "Small": tpl == "small", "QR": withQR}})
 }
 
 // ---------- user profile ----------

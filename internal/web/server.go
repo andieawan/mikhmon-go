@@ -32,7 +32,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.10.0"
+const Version = "0.10.1"
 
 type Server struct {
 	botInbox []botIn
@@ -119,6 +119,14 @@ var funcs = template.FuncMap{
 	"add":   func(a, b int) int { return a + b },
 	"get":   func(m map[string]string, k string) string { return m[k] },
 	"join":  strings.Join,
+	"dict": func(kv ...any) map[string]any {
+		m := map[string]any{}
+		for i := 0; i+1 < len(kv); i += 2 {
+			k, _ := kv[i].(string)
+			m[k] = kv[i+1]
+		}
+		return m
+	},
 	"seq": func(a, b int) []int {
 		var out []int
 		for i := a; i <= b; i++ {

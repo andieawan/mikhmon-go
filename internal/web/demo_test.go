@@ -19,6 +19,10 @@ func TestDemo(t *testing.T) {
 		t.Skip()
 	}
 	fake := newFake()
+	for i := 0; i < 154; i++ { // contoh cetak massal (template kecil, 2 lembar F4)
+		n := "k" + strconv.Itoa(23810+i*7)
+		fake.tables["/ip/hotspot/user"] = append(fake.tables["/ip/hotspot/user"], map[string]any{".id": "*B" + strconv.Itoa(i), "name": n, "password": n, "profile": "Rp1000", "comment": "vc-777-12.23.26-"})
+	}
 	for i := 0; i < 12; i++ {
 		fake.tables["/ip/hotspot/user"] = append(fake.tables["/ip/hotspot/user"], map[string]any{".id": "*U" + strconv.Itoa(i), "name": "ab" + strconv.Itoa(100+i), "password": "ab" + strconv.Itoa(100+i), "profile": "default", "comment": "vc-344-12.18.26-", "uptime": "1h2m", "bytes-in": "123456789", "bytes-out": "9876543"})
 	}

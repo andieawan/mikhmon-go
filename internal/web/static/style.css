@@ -148,12 +148,27 @@ body.auth .card{padding:26px}
 
 /* print voucher */
 body.bare{background:#fff;color:#000}html:has(body.bare){background:#fff}.bar{padding:10px}
-.vgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px}.vgrid.small{grid-template-columns:repeat(6,1fr)}
+.vgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;padding:6px}
 .voucher{border:1px dashed #555;border-radius:6px;padding:6px;text-align:center;break-inside:avoid;font-size:12px}
 .vh{background:#222;color:#fff;border-radius:4px;padding:3px 6px;display:flex;justify-content:space-between;font-weight:700;font-size:11px}
 .vcode{font:700 20px/1.6 monospace;letter-spacing:.08em}.vl{font-size:10px;color:#555}.vup{display:flex;justify-content:space-around;padding:6px 0;font-size:11px}
-.vup b{font:700 14px monospace}.vf{font-size:10px;color:#333;margin-top:4px}.vgrid.small .vcode{font-size:15px}
-.vqr{width:72px;height:72px;image-rendering:pixelated;display:block;margin:4px auto 0}.vgrid.small .vqr{width:54px;height:54px}
+.vup b{font:700 14px monospace}.vf{font-size:10px;color:#333;margin-top:4px}
+.vqr{width:72px;height:72px;image-rendering:pixelated;display:block;margin:4px auto 0}
+/* template kecil: lembar F4 215×330 mm, margin 5 mm → area 205×320 mm, 7×11 = 77 voucher */
+.f4page{width:205mm;height:320mm;margin:0 auto;overflow:hidden;background:#fff}.f4page+.f4page{break-before:page}
+
+@media screen{.f4page{outline:1px solid #ccc;margin:10px auto 18px;box-shadow:0 2px 10px #0002}}
+.vgrid.small{grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(11,1fr);gap:.8mm;padding:0;height:100%}
+.vgrid.small .voucher{border:.25mm dashed #666;border-radius:1.2mm;padding:.7mm .8mm;font-size:6.5pt;line-height:1.15;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;min-width:0}
+.vgrid.small .vh{font-size:6pt;padding:.4mm .9mm;border-radius:.8mm;gap:1mm}
+.vgrid.small .vh .vn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.vgrid.small .vh span:last-child{white-space:nowrap}
+.vgrid.small .vcode{font-size:10.5pt;line-height:1.2;letter-spacing:.02em;word-break:break-all}
+.vgrid.small .vl{font-size:5.5pt}
+.vgrid.small .vup{flex-direction:column;padding:.3mm 0;font-size:5.5pt;gap:.3mm}
+.vgrid.small .vup b{font-size:8.5pt;word-break:break-all}
+.vgrid.small .vqr{width:11mm;height:11mm;margin:.3mm auto 0}
+.vgrid.small .vf{font-size:5.5pt;margin-top:0;word-break:break-word}
 body.bare .btn{color:#fff}
 
 @media print{.noprint,.top,.side,.bottomnav,#toasts,.pagehead{display:none!important}.main{margin:0;padding:0}body{background:#fff;color:#000}.card{border:0;box-shadow:none;background:#fff}}
@@ -260,3 +275,4 @@ ol.steps{padding-left:18px;margin:0}ol.steps li{margin:6px 0}
 #totop svg{transform:rotate(180deg);width:20px;height:20px}
 @media (max-width:900px){#totop{bottom:calc(78px + env(safe-area-inset-bottom));right:14px}}
 .chips .pill.on{background:var(--acc);border-color:transparent;color:#fff}
+@media print{body.bare{margin:0}.f4page{margin:0;outline:0;box-shadow:none}.vh{-webkit-print-color-adjust:exact;print-color-adjust:exact}}

@@ -1,9 +1,6 @@
-{{define "content"}}{{$d := .Data}}{{$rt := .Router}}
-<div class="noprint bar"><button class="btn primary" onclick="print()">🖨️ Cetak</button> <span class="muted">{{len $d.V}} voucher</span></div>
-<div class="vgrid {{if $d.Small}}small{{end}}">
-{{range $d.V}}
+{{define "vcard"}}{{$rt := .RT}}{{with .V}}
   <div class="voucher">
-    <div class="vh">{{if $rt.HotspotName}}{{$rt.HotspotName}}{{else}}{{$rt.Session}}{{end}}{{with .Price}}<span>{{.}}</span>{{end}}</div>
+    <div class="vh"><span class="vn">{{if $rt.HotspotName}}{{$rt.HotspotName}}{{else}}{{$rt.Session}}{{end}}</span>{{with .Price}}<span>{{.}}</span>{{end}}</div>
     {{if .UserEqPass}}
       <div class="vcode">{{.User}}</div><div class="vl">Kode Voucher</div>
     {{else}}
@@ -12,6 +9,15 @@
     {{with .QR}}<img class="vqr" src="{{.}}" alt="QR">{{end}}
     <div class="vf">{{.Profile}}{{with .Validity}} · {{.}}{{end}}{{with .TimeLimit}} · {{.}}{{end}}{{with $rt.DNSName}}<br>Login: http://{{.}}{{end}}</div>
   </div>
+{{end}}{{end}}
+{{define "content"}}{{$d := .Data}}{{$rt := .Router}}
+{{if $d.Small}}
+<style>@page{size:215mm 330mm;margin:5mm}</style>
+<div class="noprint bar"><button class="btn primary" onclick="print()">🖨️ Cetak</button>
+  <span class="muted">{{len $d.V}} voucher · {{len $d.Pages}} lembar F4 ({{$d.PerPage}} per lembar). Saat mencetak pilih kertas <b>F4 / Folio (215×330 mm)</b>, margin <b>Default/Tidak ada</b>, skala <b>100%</b>.</span></div>
+{{range $d.Pages}}<div class="f4page"><div class="vgrid small">{{range .}}{{template "vcard" (dict "V" . "RT" $rt)}}{{end}}</div></div>{{end}}
+{{else}}
+<div class="noprint bar"><button class="btn primary" onclick="print()">🖨️ Cetak</button> <span class="muted">{{len $d.V}} voucher</span></div>
+<div class="vgrid">{{range $d.V}}{{template "vcard" (dict "V" . "RT" $rt)}}{{end}}</div>
 {{end}}
-</div>
 {{end}}
