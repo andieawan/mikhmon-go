@@ -1,0 +1,36 @@
+{{define "content"}}{{$d := .Data}}{{$f := $d.F}}{{$r := printf "/r/%d" .Router.ID}}
+<div class="row" style="margin-bottom:10px"><a class="btn sm" href="{{$r}}/billing">← Tagihan</a></div>
+{{with $f.Err}}<div class="info" style="border-color:#e5484d;color:#e5484d">{{.}}</div>{{end}}
+<form method="post" action="{{$r}}/billing/new" class="cols astart" id="newcust" data-fees="{{json $d.Fees}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="card">
+  <h3>{{icon "key"}} Akun PPPoE (dibuat di router)</h3>
+  <label>Username <input name="name" value="{{$f.Name}}" required autocomplete="off" placeholder="mis. budi" pattern="\S+" title="tanpa spasi"></label>
+  <label>Password <span class="row" style="gap:6px;flex-wrap:nowrap"><input name="password" value="{{$f.Password}}" required autocomplete="off" style="flex:1"><button type="button" class="btn sm" onclick="this.previousElementSibling.value=Math.random().toString(36).slice(2,10)">Acak</button></span></label>
+  <label>Profile / paket <select name="profile" required><option value="">— pilih —</option>{{range $d.Profiles}}{{if ne . $d.Isolir}}<option {{if eq . $f.Profile}}selected{{end}}>{{.}}</option>{{end}}{{end}}</select></label>
+  <label>Service <select name="service">{{range (list "pppoe" "any" "l2tp" "pptp" "sstp" "ovpn")}}<option {{if eq . $f.Service}}selected{{end}}>{{.}}</option>{{end}}</select></label>
+  <details class="adv"><summary class="muted small">Alamat IP (opsional — kosongkan untuk ambil dari profile)</summary>
+    <label>Remote address <input name="remote" value="{{$f.Remote}}" placeholder="mis. 10.10.10.25"></label>
+    <label>Local address <input name="local" value="{{$f.Local}}"></label></details>
+</div>
+<div class="card">
+  <h3>{{icon "receipt"}} Data pelanggan &amp; tagihan</h3>
+  <label>Nama pelanggan <input name="note" value="{{$f.Note}}" placeholder="nama untuk pesan WA & catatan secret"></label>
+  <label>No. WhatsApp <input name="phone" value="{{$f.Phone}}" placeholder="08xx" inputmode="tel"></label>
+  <div class="row">
+    <label style="flex:1">Biaya per bulan <input name="fee" type="number" min="0" value="{{$f.Fee}}" required></label>
+    <label style="flex:1">Jatuh tempo (tgl) <input name="due_day" type="number" min="1" max="31" value="{{$f.DueDay}}"></label>
+  </div>
+  <label>Mulai ditagih (bulan) <input name="start" type="month" value="{{$f.Start}}"></label>
+  <label class="chk"><input type="checkbox" name="paid" value="1" {{if $f.PaidNow}}checked{{end}}> Sudah bayar bulan ini (dicatat sekarang sebesar biaya per bulan)</label>
+  <label class="chk"><input type="checkbox" name="sendwa" value="1" {{if $f.SendWA}}checked{{end}} {{if not $d.WAOK}}disabled{{end}}> Kirim info akun (username, password, paket, biaya) ke WA pelanggan{{if not $d.WAOK}} <span class="muted small">— WhatsApp belum terhubung</span>{{end}}</label>
+  <button class="btn primary">{{icon "plus"}}Tambahkan pelanggan</button>
+</div>
+</form>
+<script>
+(function(){const f=document.getElementById('newcust');let fees={};try{fees=JSON.parse(f.dataset.fees||'{}')}catch(e){}
+  const p=f.querySelector('[name=profile]'),fee=f.querySelector('[name=fee]');
+  p.addEventListener('change',()=>{if(fees[p.value]&&!fee.dataset.touched)fee.value=fees[p.value]});
+  fee.addEventListener('input',()=>fee.dataset.touched=1);})();
+</script>
+{{end}}

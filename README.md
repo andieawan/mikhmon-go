@@ -133,3 +133,9 @@ MG_DEMO=1 go test ./internal/web -run TestDemo -timeout 0   # demo di http://127
 ## Lisensi
 
 GPL-2.0-or-later, mengikuti Mikhmon v3. Format data & logika script RouterOS berasal dari Mikhmon v3 © 2018 Laksamadi Guko.
+
+## Backup & Restore
+
+Menu **Aplikasi → Backup & Restore**. Backup berisi `mikhmon.db` dan `secret.key` (kunci password router), opsional `wa.db` (sesi WhatsApp).
+Backup otomatis harian disimpan di `<data>/backups` (default 7 terakhir) — unduh berkala ke komputer/NAS.
+Restore: unggah `.zip` atau pilih backup tersimpan, ketik `PULIHKAN`. Kondisi sebelum restore otomatis dibackup dan disimpan di `<data>/pre-restore-*`, lalu aplikasi memulai ulang sendiri.

@@ -276,3 +276,4 @@ ol.steps{padding-left:18px;margin:0}ol.steps li{margin:6px 0}
 @media (max-width:900px){#totop{bottom:calc(78px + env(safe-area-inset-bottom));right:14px}}
 .chips .pill.on{background:var(--acc);border-color:transparent;color:#fff}
 @media print{body.bare{margin:0}.f4page{margin:0;outline:0;box-shadow:none}.vh{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+.ubar{height:8px;border-radius:4px;background:var(--panel-2);overflow:hidden}.ubar span{display:block;height:100%;background:var(--acc);border-radius:4px}

@@ -68,6 +68,7 @@ func TestDemo(t *testing.T) {
 	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "andi", Fee: 150000, DueDay: 5, Active: true, Isolated: true, OrigProfile: "10M"})
 	st.AddPayment(1, store.Payment{Secret: "budi", Period: "2026-12", Amount: 150000})
 	st.AddPayment(1, store.Payment{Secret: "budi", Period: "2026-11", Amount: 150000})
+	st.AddUsage(1, time.Now().Format("2006-01"), "", map[string][2]int64{"budi": {3 << 30, 48 << 30}, "siti": {1 << 30, 21 << 30}, "andi": {400 << 20, 9 << 30}})
 	{
 		d := time.Now().Format("2006-01-02")
 		st.OpenIncident(store.Incident{RouterID: 1, Key: "router", Kind: "router", Target: "rizky", Started: d + " 02:26:00", Ended: d + " 02:30:00", Cause: classifyErr("connection refused"), Detail: "dial tcp 64.235.41.107:9950: connect: connection refused"})

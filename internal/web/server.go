@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"html/template"
 	"io/fs"
@@ -32,9 +33,10 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.10.1"
+const Version = "0.11.0"
 
 type Server struct {
+	restart  func()
 	botInbox []botIn
 	st       *store.Store
 	pages    map[string]*template.Template
@@ -88,6 +90,8 @@ func New(st *store.Store) (*Server, error) {
 		go s.billingWorker()
 		go s.alertWorker()
 		go s.archiveWorker()
+		go s.backupWorker()
+		go s.usageWorker()
 	}
 	return s, nil
 }
@@ -110,7 +114,7 @@ func (s *Server) gc() {
 }
 
 var funcs = template.FuncMap{
-	"bytes": fmtBytes,
+	"bytes": func(v any) string { return fmtBytes(fmt.Sprint(v)) },
 	"failedMsg": func(m string) bool {
 		m = strings.ToLower(m)
 		return strings.Contains(m, "failed") || strings.Contains(m, "error")
@@ -119,6 +123,8 @@ var funcs = template.FuncMap{
 	"add":   func(a, b int) int { return a + b },
 	"get":   func(m map[string]string, k string) string { return m[k] },
 	"join":  strings.Join,
+	"json":  func(v any) string { b, _ := json.Marshal(v); return string(b) },
+	"list":  func(v ...string) []string { return v },
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}
 		for i := 0; i+1 < len(kv); i += 2 {
@@ -539,6 +545,12 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /wa", s.auth(s.waPage))
 	mux.HandleFunc("POST /wa/bot", s.auth(s.botSave))
+	mux.HandleFunc("GET /backup", s.auth(s.backupPage))
+	mux.HandleFunc("POST /backup", s.auth(s.backupSave))
+	mux.HandleFunc("POST /backup/now", s.auth(s.backupNow))
+	mux.HandleFunc("GET /backup/download", s.auth(s.backupDownload))
+	mux.HandleFunc("POST /backup/delete", s.auth(s.backupDelete))
+	mux.HandleFunc("POST /backup/restore", s.auth(s.backupRestore))
 	mux.HandleFunc("GET /wireguard", s.auth(s.wgPage))
 	mux.HandleFunc("POST /wireguard", s.auth(s.wgSave))
 	mux.HandleFunc("GET /wireguard/status", s.auth(s.wgStatusJSON))
@@ -597,12 +609,17 @@ func (s *Server) Handler() http.Handler {
 	r("POST /ppp/active/remove", s.pppActiveRemove)
 	r("GET /ppp/inactive", s.pppInactive)
 
+	mux.HandleFunc("GET /r/{rid}/usage", s.withRouterOpt(s.usagePage, false))
 	mux.HandleFunc("GET /r/{rid}/outages", s.withRouterOpt(s.outagePage, false))
 	mux.HandleFunc("POST /r/{rid}/outages/delete", s.withRouterOpt(s.outageDelete, false))
 	r("GET /alerts", s.alertPage)
 	r("POST /alerts", s.alertSave)
 	r("GET /billing", s.billing)
 	r("POST /billing/config", s.billingConfigSave)
+	r("GET /billing/new", s.newCustPage)
+	r("POST /billing/new", s.newCustSave)
+	mux.HandleFunc("POST /r/{rid}/billing/broadcast", s.withRouterOpt(s.broadcastStart, false))
+	mux.HandleFunc("GET /r/{rid}/billing/broadcast", s.withRouterOpt(s.broadcastStatus, false))
 	r("POST /billing/customer", s.billingCustomerSave)
 	r("POST /billing/customer/delete", s.billingCustomerDelete)
 	r("POST /billing/pay", s.billingPay)

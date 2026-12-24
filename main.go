@@ -38,6 +38,11 @@ func main() {
 	proxies := flag.String("trusted-proxy", env("MG_TRUSTED_PROXY", ""), "IP/CIDR reverse proxy tepercaya (mis. NPMplus), pisahkan koma; header X-Forwarded-For/X-Real-IP darinya dipakai sebagai IP klien")
 	flag.Parse()
 
+	if ok, err := store.ApplyPendingRestore(*data); err != nil {
+		log.Fatalf("pulihkan backup: %v", err)
+	} else if ok {
+		log.Println("backup berhasil dipulihkan (data lama disimpan di folder pre-restore-*)")
+	}
 	st, err := store.Open(*data)
 	if err != nil {
 		log.Fatalf("buka data: %v", err)
@@ -71,6 +76,21 @@ func main() {
 		srv.SetMessenger(m)
 	}
 	hs := &http.Server{Addr: *addr, Handler: srv.Handler(), ReadHeaderTimeout: 10 * time.Second, WriteTimeout: 5 * time.Minute}
+	// mulai ulang di proses yang sama (dipakai setelah restore): jalan di systemd maupun Docker/LXC
+	srv.SetRestart(func() {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		hs.Shutdown(ctx)
+		cancel()
+		st.Close()
+		exe, err := os.Executable()
+		if err != nil {
+			log.Fatalf("mulai ulang: %v", err)
+		}
+		log.Println("memulai ulang aplikasi…")
+		if err := syscall.Exec(exe, os.Args, os.Environ()); err != nil {
+			log.Fatalf("mulai ulang: %v", err)
+		}
+	})
 	go func() {
 		log.Printf("Mikhmon-Go v%s berjalan di %s (data: %s)", web.Version, *addr, *data)
 		if err := hs.ListenAndServe(); err != nil && err != http.ErrServerClosed {

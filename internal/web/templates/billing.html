@@ -81,6 +81,23 @@
     <a class="btn sm primary" href="/wa">Hubungkan (scan QR)</a>{{end}}
 </div>
 
+<details class="card" id="bcast" {{if $d.Bcast.Running}}open{{end}}><summary class="muted small" style="cursor:pointer">{{icon "send"}} Broadcast WA ke pelanggan</summary>
+{{if ne $d.WA.State "connected"}}<p class="small t-warn">WhatsApp belum terhubung — hubungkan dulu di menu WhatsApp.</p>{{end}}
+<form method="post" action="{{$r}}/billing/broadcast" id="bcform" style="margin-top:10px"><input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label>Kirim ke <select name="target">{{range $d.BcastTargets}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select></label>
+  <div class="chips" style="margin:6px 0">
+    <button type="button" class="pill" data-tpl="Yth. {nama}, mohon maaf saat ini internet sedang mengalami gangguan. Tim kami sedang menangani dan akan segera normal kembali. Terima kasih atas kesabarannya 🙏">Gangguan</button>
+    <button type="button" class="pill" data-tpl="Yth. {nama}, internet sudah normal kembali. Bila masih belum tersambung, silakan matikan lalu nyalakan ulang modem/router Anda. Terima kasih 🙏">Sudah normal</button>
+    <button type="button" class="pill" data-tpl="Yth. {nama}, akan ada perawatan jaringan pada [hari, tanggal] pukul [jam]. Internet mungkin terputus sekitar [durasi]. Mohon maaf atas ketidaknyamanannya 🙏">Perawatan</button>
+    <button type="button" class="pill" data-tpl="Yth. {nama}, tagihan internet Anda {tagihan} untuk {bulan} jatuh tempo {tempo}. Abaikan pesan ini bila sudah membayar. Terima kasih 🙏">Tagihan</button>
+  </div>
+  <label>Pesan <textarea name="text" rows="5" required placeholder="Tulis pesan…"></textarea></label>
+  <p class="muted small">Isian otomatis: <code>{nama}</code> <code>{user}</code> <code>{tagihan}</code> <code>{bulan}</code> <code>{tempo}</code>. Hanya pelanggan aktif yang punya nomor WA. Pesan dikirim bergantian dengan jeda supaya nomor WA tidak diblokir.</p>
+  <div class="row"><button type="button" class="btn sm" id="bcprev">Cek penerima</button><button class="btn sm primary" onclick="return confirm('Kirim broadcast sekarang?')">{{icon "send"}}Kirim broadcast</button></div>
+  <div id="bcout" class="small" style="margin-top:8px"></div>
+</form>
+<div id="bcstat" class="small" data-url="{{$r}}/billing/broadcast" {{if $d.Bcast.Running}}data-run="1"{{end}}>{{with $d.Bcast}}{{if .Total}}Broadcast {{.Started}}: {{.Sent}} terkirim, {{.Failed}} gagal dari {{.Total}}{{if .Running}} — sedang berjalan…{{else}} — selesai {{.Done}}{{end}}{{range .Errors}}<br><span class="t-warn">{{.}}</span>{{end}}{{end}}{{end}}</div>
+</details>
 <details class="card" id="addhs"><summary class="muted small" style="cursor:pointer">{{icon "ticket"}} Tambah akun voucher bulanan (user hotspot yang ditagih per bulan)</summary>
 <form method="post" action="{{$r}}/billing/customer" class="cols" style="margin-top:10px">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="kind" value="hotspot"><input type="hidden" name="active" value="on">
@@ -96,7 +113,9 @@
 </details>
 <div class="card">
   <div class="row"><b>Periode {{$d.Month}}</b>
+    <a class="btn sm primary" href="{{$r}}/billing/new">{{icon "plus"}}Pelanggan PPPoE baru</a>
     <a class="btn sm" href="{{$r}}/billing/ledger">{{icon "receipt"}}Pembukuan</a>
+    <button type="button" class="btn sm" onclick="document.getElementById('bcast').open=true;document.getElementById('bcast').scrollIntoView({block:'center'})">{{icon "send"}}Broadcast WA</button>
     <button type="button" class="btn sm" onclick="document.getElementById('addhs').open=true;document.getElementById('addhs').scrollIntoView({block:'center'})">{{icon "plus"}}Akun voucher bulanan</button>
     {{if $d.Cfg.AutoIsolate}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="check"><button class="btn sm">{{icon "refresh"}}Periksa isolir sekarang</button></form>{{end}}
     <input class="tfilter" placeholder="Cari…" oninput="filterTable(this)">

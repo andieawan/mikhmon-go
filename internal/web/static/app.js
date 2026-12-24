@@ -139,3 +139,13 @@ document.addEventListener('DOMContentLoaded',()=>{
 (function(){const b=document.getElementById('totop');if(!b)return;
   const f=()=>b.classList.toggle('show',scrollY>400);addEventListener('scroll',f,{passive:true});f();
   b.addEventListener('click',()=>scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth'}));})();
+
+// broadcast WA: templat cepat, cek penerima, status berjalan
+(function(){const f=document.getElementById('bcform');if(!f)return;const ta=f.querySelector('textarea');
+  f.querySelectorAll('[data-tpl]').forEach(b=>b.addEventListener('click',()=>{ta.value=b.dataset.tpl;ta.focus()}));
+  const out=document.getElementById('bcout');
+  document.getElementById('bcprev').addEventListener('click',async()=>{const fd=new FormData(f);fd.set('preview','1');if(!fd.get('text'))fd.set('text','{nama}');
+    try{const j=await(await fetch(f.action,{method:'POST',body:fd})).json();out.textContent='';const b=document.createElement('b');b.textContent=j.count+' penerima';out.append(b,': '+j.names.slice(0,40).join(', ')+(j.names.length>40?' …':''));
+      if(j.sample){const p=document.createElement('div');p.className='muted';p.style.whiteSpace='pre-wrap';p.textContent='Contoh: '+j.sample;out.append(p)}}catch(e){out.textContent='Gagal memeriksa penerima.'}});
+  const st=document.getElementById('bcstat');if(st&&st.dataset.run){const t=setInterval(async()=>{try{const j=await(await fetch(st.dataset.url)).json();
+    st.textContent='Broadcast '+j.Started+': '+j.Sent+' terkirim, '+j.Failed+' gagal dari '+j.Total+(j.Running?' — sedang berjalan…':' — selesai '+j.Done);if(!j.Running)clearInterval(t)}catch(e){}},4000)}})();

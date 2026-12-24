@@ -50,6 +50,14 @@ type Router struct {
 }
 
 // ViaWG: router diakses lewat terowongan WireGuard bawaan aplikasi.
+// HotspotNameOr: nama hotspot untuk pesan ke pelanggan, atau nama sesi bila kosong.
+func (r *Router) HotspotNameOr() string {
+	if r.HotspotName != "" {
+		return r.HotspotName
+	}
+	return r.Session
+}
+
 func (r *Router) ViaWG() bool { return r.WGIP != "" }
 
 const schema = `
@@ -75,7 +83,7 @@ func Open(dataDir string) (*Store, error) {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(schema + billingSchema + archiveSchema + deferSchema + incidentSchema); err != nil {
+	if _, err := db.Exec(schema + billingSchema + archiveSchema + deferSchema + incidentSchema + usageSchema); err != nil {
 		return nil, fmt.Errorf("migrasi: %w", err)
 	}
 	for _, q := range []string{ // kolom tambahan versi baru (abaikan jika sudah ada)

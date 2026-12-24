@@ -1,0 +1,48 @@
+{{define "content"}}{{$d := .Data}}{{$c := $d.Cfg}}
+<div class="cols astart">
+<div>
+<div class="card">
+  <h3>{{icon "download"}} Buat backup</h3>
+  <p class="muted small">Isi backup: database aplikasi (router, pelanggan &amp; tagihan, pembayaran, arsip penjualan, riwayat gangguan, pengaturan) dan <b>secret.key</b> — kunci untuk membuka password router yang tersimpan. Simpan file backup di tempat aman: siapa pun yang memegangnya bisa membuka data aplikasi.</p>
+  <form method="post" action="/backup/now"><input type="hidden" name="csrf" value="{{.CSRF}}">
+    <button class="btn primary">{{icon "download"}}Buat backup sekarang</button>
+    <span class="muted small">Ukuran database: {{bytes $d.DBSize}}</span>
+  </form>
+  {{with $c.LastRun}}<p class="small" style="margin-top:10px">Terakhir: {{.}} — {{$c.LastMsg}}</p>{{end}}
+</div>
+<div class="card">
+  <h3>{{icon "clock"}} Backup otomatis</h3>
+  <form method="post" action="/backup"><input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label class="chk"><input type="checkbox" name="auto" value="1" {{if $c.Auto}}checked{{end}}> Buat backup otomatis setiap hari</label>
+    <div class="row">
+      <label>Jam <input name="hour" type="number" min="0" max="23" value="{{$c.Hour}}" style="width:80px"></label>
+      <label>Simpan <input name="keep" type="number" min="1" max="90" value="{{$c.Keep}}" style="width:80px"> backup terakhir</label>
+    </div>
+    <label class="chk"><input type="checkbox" name="with_wa" value="1" {{if $c.WithWA}}checked{{end}}> Sertakan sesi WhatsApp (tidak perlu scan QR lagi setelah restore di mesin baru)</label>
+    <button class="btn">{{icon "save"}}Simpan</button>
+  </form>
+  <p class="muted small">Disimpan di <code>{{$d.Dir}}</code>. Untuk keamanan lebih, unduh berkala ke komputer/NAS — kalau mesin ini rusak, backup di dalamnya ikut hilang.</p>
+</div>
+</div>
+<div>
+<div class="card">
+  <h3>{{icon "file"}} File backup</h3>
+  <div class="scroll"><table class="tbl small"><thead><tr><th>File</th><th class="num">Ukuran</th><th></th></tr></thead><tbody>
+  {{range $d.Files}}<tr><td>{{.Name}}<br><span class="muted">{{.Time.Format "02/01/2006 15:04"}}</span></td><td class="num">{{bytes .Size}}</td>
+    <td class="nowrap"><a class="btn sm" href="/backup/download?f={{.Name}}">{{icon "download"}}Unduh</a>
+      <form method="post" action="/backup/delete" class="inl" onsubmit="return confirm('Hapus {{.Name}}?')"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="f" value="{{.Name}}"><button class="btn sm danger" aria-label="Hapus">{{icon "trash"}}</button></form></td></tr>
+  {{else}}<tr><td colspan="3" class="empty">Belum ada backup.</td></tr>{{end}}</tbody></table></div>
+</div>
+<div class="card" style="border-color:#e5484d55">
+  <h3>{{icon "refresh"}} Pulihkan (restore)</h3>
+  <p class="small">Data aplikasi sekarang akan <b>diganti</b> dengan isi backup. Sebelum itu aplikasi otomatis membuat backup kondisi sekarang, dan data lama juga disimpan di folder <code>pre-restore-*</code>. Setelah dipulihkan aplikasi mulai ulang dan mas bos perlu login lagi (pakai akun yang ada di backup).</p>
+  <form method="post" action="/backup/restore" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{.CSRF}}">
+    <label>Dari file (.zip) <input type="file" name="file" accept=".zip,application/zip"></label>
+    {{with $d.Files}}<label>atau dari backup tersimpan <select name="f"><option value="">— pilih —</option>{{range .}}<option>{{.Name}}</option>{{end}}</select></label>{{end}}
+    <label>Ketik <b>PULIHKAN</b> untuk konfirmasi <input name="confirm" autocomplete="off" placeholder="PULIHKAN" required></label>
+    <button class="btn danger">{{icon "refresh"}}Pulihkan backup</button>
+  </form>
+</div>
+</div>
+</div>
+{{end}}

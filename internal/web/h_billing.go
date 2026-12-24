@@ -451,7 +451,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 		}
 		rows = vis
 	}
-	data := map[string]any{"Rows": rows, "ShowAll": showAll, "Offline": offline, "Cfg": cfg, "Period": period, "Month": monthName, "Expect": expect, "Got": got, "Owed": owed,
+	data := map[string]any{"Bcast": bcastGet(rt.ID), "BcastTargets": bcastTargets, "Rows": rows, "ShowAll": showAll, "Offline": offline, "Cfg": cfg, "Period": period, "Month": monthName, "Expect": expect, "Got": got, "Owed": owed,
 		"Counts": counts, "Charts": string(charts), "Profiles": nil}
 	if n := q.Get("edit"); n != "" {
 		cu := custs[n]

@@ -1,0 +1,24 @@
+{{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}{{$cur := .Router.Currency}}
+<div class="grid4">
+  <div class="tile blue"><b>{{bytes $d.Total}}</b>Total pemakaian {{$d.Month}}</div>
+  <div class="tile green"><b>{{bytes $d.Down}}</b>Download pelanggan</div>
+  <div class="tile yellow"><b>{{bytes $d.Up}}</b>Upload pelanggan</div>
+  <div class="tile red"><b>{{bytes $d.Avg}}</b>Rata-rata per pelanggan<small>{{$d.N}} pelanggan tercatat</small></div>
+</div>
+<div class="card">
+  <div class="row toolbar">
+    <select onchange="location='?month='+this.value" aria-label="Bulan">{{range $d.Months}}<option {{if eq . $d.Month}}selected{{end}}>{{.}}</option>{{end}}</select>
+    <input class="tfilter" placeholder="Cari…" oninput="filterTable(this)">
+  </div>
+  <div class="scroll"><table class="tbl">
+  <thead><tr><th>#</th><th>Pelanggan</th><th class="num">Download</th><th class="num">Upload</th><th class="num">Total</th><th style="width:30%"></th><th>Biaya/bln</th></tr></thead>
+  <tbody>{{range $i, $u := $d.Rows}}<tr>
+    <td class="muted">{{add $i 1}}</td>
+    <td><b>{{.Secret}}</b>{{with .Note}}<br><span class="muted small">{{.}}</span>{{end}}</td>
+    <td class="num">{{bytes .Down}}</td><td class="num">{{bytes .Up}}</td><td class="num"><b>{{bytes .Total}}</b></td>
+    <td><div class="ubar"><span style="width:{{printf "%.1f" .Pct}}%"></span></div></td>
+    <td class="num">{{if .Fee}}{{money $cur .Fee}}{{else}}<span class="muted">—</span>{{end}}</td>
+  </tr>{{else}}<tr><td colspan="7" class="empty">Belum ada data pemakaian untuk {{$d.Month}}. Data mulai terkumpul beberapa menit setelah aplikasi berjalan.</td></tr>{{end}}</tbody></table></div>
+  <p class="muted small">Dibaca dari penghitung byte interface PPPoE setiap {{$d.Every}} menit lalu dijumlahkan per bulan. Pemakaian saat aplikasi mati atau router tidak terjangkau tidak ikut terhitung, jadi angka ini perkiraan minimum.</p>
+</div>
+{{end}}
