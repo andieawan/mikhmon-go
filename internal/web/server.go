@@ -33,7 +33,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.12.1"
+const Version = "0.13.0"
 
 type Server struct {
 	// status kerja latar belakang
@@ -41,6 +41,7 @@ type Server struct {
 	bcastRuns map[int64]*bcastRun
 	usageMu   sync.Mutex
 	usageLast map[int64]map[string]usageSample
+	appLast   map[int64]map[string]int64
 	backupMu  sync.Mutex
 	restart   func()
 	botInbox  []botIn
@@ -85,7 +86,7 @@ var noWorker = false
 func New(st *store.Store) (*Server, error) {
 	s := &Server{st: st, sessions: map[string]*session{}, secret: st.SessionSecret(), fails: map[string]*failInfo{}, pool: newPool(), wg: wgs.New(),
 		bot:       botState{router: map[string]int64{}, rebootAt: map[string]time.Time{}},
-		bcastRuns: map[int64]*bcastRun{}, usageLast: map[int64]map[string]usageSample{}}
+		bcastRuns: map[int64]*bcastRun{}, usageLast: map[int64]map[string]usageSample{}, appLast: map[int64]map[string]int64{}}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -617,6 +618,8 @@ func (s *Server) Handler() http.Handler {
 	r("POST /ppp/active/remove", s.pppActiveRemove)
 	r("GET /ppp/inactive", s.pppInactive)
 
+	r("GET /apps", s.appsPage)
+	r("POST /apps", s.appsInstall)
 	mux.HandleFunc("GET /r/{rid}/usage", s.withRouterOpt(s.usagePage, false))
 	mux.HandleFunc("GET /r/{rid}/outages", s.withRouterOpt(s.outagePage, false))
 	mux.HandleFunc("POST /r/{rid}/outages/delete", s.withRouterOpt(s.outageDelete, false))

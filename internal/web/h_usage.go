@@ -28,6 +28,7 @@ func (s *Server) usageWorker() {
 		rs, _ := s.st.Routers()
 		for _, rt := range rs {
 			s.sampleUsage(rt)
+			s.sampleApps(rt)
 		}
 		time.Sleep(usageEvery)
 	}

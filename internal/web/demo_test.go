@@ -68,6 +68,15 @@ func TestDemo(t *testing.T) {
 	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "andi", Fee: 150000, DueDay: 5, Active: true, Isolated: true, OrigProfile: "10M"})
 	st.AddPayment(1, store.Payment{Secret: "budi", Period: "2026-12", Amount: 150000})
 	st.AddPayment(1, store.Payment{Secret: "budi", Period: "2026-11", Amount: 150000})
+	for d := 1; d <= 20; d++ {
+		for h := 0; h < 24; h++ {
+			k := 1 + h%24
+			if h >= 19 && h <= 22 {
+				k *= 3
+			}
+			st.AddAppBytes(1, fmt.Sprintf("2026-12-%02d %02d", d, h), map[string]int64{"youtube": int64(k) * 900 << 20, "tiktok": int64(k) * 600 << 20, "meta": int64(k) * 250 << 20, "whatsapp": int64(k) * 60 << 20, "game": int64(k) * 120 << 20, "lainnya": int64(k) * 400 << 20})
+		}
+	}
 	st.AddUsage(1, time.Now().Format("2006-01"), "", map[string][2]int64{"budi": {3 << 30, 48 << 30}, "siti": {1 << 30, 21 << 30}, "andi": {400 << 20, 9 << 30}})
 	{
 		d := time.Now().Format("2006-01-02")
