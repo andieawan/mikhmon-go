@@ -581,21 +581,25 @@ func (s *Server) dailySummary(rt *store.Router, c ros.Client, now time.Time) (st
 		cfg := s.st.BillingConfig(rt.ID)
 		paid := s.st.PaidPeriods(rt.ID)
 		def := s.st.Deferrals(rt.ID)
-		unpaid, late := 0, 0
+		amts := s.st.PaidAmounts(rt.ID, now.Format("2006-01"))
+		unpaid, late, deferred := 0, 0, 0
+		var owed float64
 		for _, cu := range cust {
-			if !cu.Active {
+			cs := custStatus(cu, paid[cu.Secret], def[cu.Secret], amts[cu.Secret], now, cfg.Grace)
+			switch cs.Status {
+			case "lunas", "nonaktif":
 				continue
-			}
-			switch stt, _ := billStatus(cu, paid[cu.Secret], def[cu.Secret], now, cfg.Grace); stt {
+			case "ditunda":
+				deferred++
 			case "lewat":
 				late++
 				unpaid++
-			case "lunas", "ditunda":
 			default:
 				unpaid++
 			}
+			owed += cs.Owed
 		}
-		fmt.Fprintf(&b, "• Tagihan PPPoE: %d belum bayar, %d lewat jatuh tempo\n", unpaid, late)
+		fmt.Fprintf(&b, "• Tagihan: %d belum lunas, %d lewat jatuh tempo, %d ditunda — sisa %s\n", unpaid, late, deferred, fmtMoney(rt.Currency, owed))
 	}
 	if _, dm := s.monState(rt.ID).snapshot(); len(dm) > 0 {
 		var down []string

@@ -148,7 +148,12 @@ func (s *Store) Payments(routerID int64, secret, period string) []Payment {
 		q += ` AND period=?`
 		args = append(args, period)
 	}
-	rows, err := s.db.Query(q+` ORDER BY paid_at DESC, id DESC LIMIT 1000`, args...)
+	return s.payments(q+` ORDER BY paid_at DESC, id DESC LIMIT 1000`, args...)
+}
+
+// payments menjalankan query yang memilih id,secret,period,amount,paid_at,note.
+func (s *Store) payments(q string, args ...any) []Payment {
+	rows, err := s.db.Query(q, args...)
 	if err != nil {
 		return nil
 	}
@@ -156,10 +161,16 @@ func (s *Store) Payments(routerID int64, secret, period string) []Payment {
 	var out []Payment
 	for rows.Next() {
 		var p Payment
-		rows.Scan(&p.ID, &p.Secret, &p.Period, &p.Amount, &p.PaidAt, &p.Note)
-		out = append(out, p)
+		if rows.Scan(&p.ID, &p.Secret, &p.Period, &p.Amount, &p.PaidAt, &p.Note) == nil {
+			out = append(out, p)
+		}
 	}
 	return out
+}
+
+// PaidAmounts: secret -> jumlah yang dibayar untuk satu periode.
+func (s *Store) PaidAmounts(routerID int64, period string) map[string]float64 {
+	return s.sumBy(`SELECT secret, SUM(amount) FROM billing_payments WHERE router_id=? AND period=? GROUP BY secret`, routerID, period)
 }
 
 // PaidPeriods: secret -> set period yang sudah dibayar.
@@ -184,36 +195,16 @@ func (s *Store) PaidPeriods(routerID int64) map[string]map[string]bool {
 // LastPayments: pembayaran terakhir (menurut tanggal bayar) per pelanggan.
 func (s *Store) LastPayments(routerID int64) map[string]Payment {
 	out := map[string]Payment{}
-	rows, err := s.db.Query(`SELECT id,secret,period,amount,paid_at,note FROM billing_payments
-		WHERE router_id=? ORDER BY paid_at ASC, period ASC, id ASC`, routerID)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var p Payment
-		if rows.Scan(&p.ID, &p.Secret, &p.Period, &p.Amount, &p.PaidAt, &p.Note) == nil {
-			out[p.Secret] = p // baris terakhir = paling baru
-		}
+	for _, p := range s.payments(`SELECT id,secret,period,amount,paid_at,note FROM billing_payments
+		WHERE router_id=? ORDER BY paid_at ASC, period ASC, id ASC`, routerID) {
+		out[p.Secret] = p // baris terakhir = paling baru
 	}
 	return out
 }
 
 // MonthlyBillingIncome: period -> total pembayaran.
 func (s *Store) MonthlyBillingIncome(routerID int64) map[string]float64 {
-	out := map[string]float64{}
-	rows, err := s.db.Query(`SELECT period,SUM(amount) FROM billing_payments WHERE router_id=? GROUP BY period`, routerID)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var p string
-		var v float64
-		rows.Scan(&p, &v)
-		out[p] = v
-	}
-	return out
+	return s.sumBy(`SELECT period,SUM(amount) FROM billing_payments WHERE router_id=? GROUP BY period`, routerID)
 }
 
 // ---------- log WhatsApp ----------
@@ -306,21 +297,9 @@ func (s *Store) Deferrals(routerID int64) map[string]map[string]bool {
 
 // PaymentsReceived: pembayaran yang DITERIMA (tanggal bayar) dalam rentang waktu lokal [from, to).
 func (s *Store) PaymentsReceived(routerID int64, from, to time.Time) []Payment {
-	rows, err := s.db.Query(`SELECT id,secret,period,amount,paid_at,note FROM billing_payments
+	return s.payments(`SELECT id,secret,period,amount,paid_at,note FROM billing_payments
 		WHERE router_id=? AND paid_at>=? AND paid_at<? ORDER BY paid_at DESC, id DESC`,
 		routerID, from.UTC().Format("2006-01-02 15:04:05"), to.UTC().Format("2006-01-02 15:04:05"))
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []Payment
-	for rows.Next() {
-		var p Payment
-		if rows.Scan(&p.ID, &p.Secret, &p.Period, &p.Amount, &p.PaidAt, &p.Note) == nil {
-			out = append(out, p)
-		}
-	}
-	return out
 }
 
 // RenameCustomer: ikut ganti nama pelanggan (mis. username voucher diubah) beserta riwayat bayar & tundanya.

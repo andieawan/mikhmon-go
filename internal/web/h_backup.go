@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"mikhmon-go/internal/store"
@@ -17,14 +16,12 @@ import (
 
 // Backup & restore data aplikasi (database, kunci enkripsi, opsional sesi WhatsApp).
 
-var backupMu sync.Mutex
-
 // SetRestart dipasang oleh main: memulai ulang proses (dipakai setelah restore).
 func (s *Server) SetRestart(f func()) { s.restart = f }
 
 func (s *Server) runBackup(auto bool) (string, error) {
-	backupMu.Lock()
-	defer backupMu.Unlock()
+	s.backupMu.Lock()
+	defer s.backupMu.Unlock()
 	cfg := s.st.BackupConfig()
 	name, err := s.st.CreateBackup(Version, cfg.WithWA)
 	cfg.LastRun = time.Now().Format("2006-01-02 15:04")

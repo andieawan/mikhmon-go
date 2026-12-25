@@ -84,7 +84,7 @@ func TestNewCustomerBroadcastBackupPages(t *testing.T) {
 	cl.PostForm(ts.URL+"/r/1/billing/broadcast", url.Values{"csrf": {csrf}, "target": {"all"}, "text": {"Gangguan, {nama}"}})
 	deadline := time.Now().Add(5 * time.Second)
 	for time.Now().Before(deadline) {
-		if r := bcastGet(1); !r.Running && r.Sent == 1 {
+		if r := app.bcastGet(1); !r.Running && r.Sent == 1 {
 			break
 		}
 		time.Sleep(50 * time.Millisecond)

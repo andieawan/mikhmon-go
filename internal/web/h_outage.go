@@ -40,22 +40,9 @@ type incidentTop struct {
 	Dur   string
 }
 
-// localNow: jam lokal router tanpa koneksi (pakai selisih jam yang tersimpan bila ada).
-func (s *Server) localNow(rt *store.Router) time.Time {
-	if v, ok := s.cache.get(rkey(rt, "clockoff")); ok {
-		return time.Now().Add(v.(time.Duration))
-	}
-	return time.Now()
-}
-
 func (s *Server) outagePage(w http.ResponseWriter, r *http.Request, rt *store.Router, _ ros.Client) {
-	now := s.localNow(rt)
-	month := r.URL.Query().Get("month")
-	mt, err := time.ParseInLocation("2006-01", month, time.Local)
-	if err != nil {
-		mt = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
-		month = mt.Format("2006-01")
-	}
+	now := s.rnow(rt, nil)
+	mt, month := pickMonth(r, "month", now)
 	kind := r.URL.Query().Get("kind")
 	list := s.st.Incidents(rt.ID, mt.Format(store.TimeFmt), mt.AddDate(0, 1, 0).Format(store.TimeFmt))
 
@@ -143,10 +130,7 @@ func (s *Server) outagePage(w http.ResponseWriter, r *http.Request, rt *store.Ro
 			uptimePct = 0
 		}
 	}
-	months := s.st.IncidentMonths(rt.ID)
-	if len(months) == 0 || months[0] != now.Format("2006-01") {
-		months = append([]string{now.Format("2006-01")}, months...)
-	}
+	months := withMonth(s.st.IncidentMonths(rt.ID), now)
 	acfg := s.st.AlertConfig(rt.ID)
 	s.render(w, r, "outages", &Page{Title: "Gangguan Internet", Router: rt, Active: "outages", Data: map[string]any{
 		"Rows": rows, "Ongoing": ongoing, "Counts": counts, "Kind": kind, "Kinds": incidentOrder,

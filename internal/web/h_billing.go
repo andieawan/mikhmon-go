@@ -101,6 +101,51 @@ func billStatus(c *store.Customer, paid, def map[string]bool, now time.Time, gra
 	return "belum", due
 }
 
+// custState: status tagihan lengkap seorang pelanggan untuk bulan berjalan — satu sumber untuk
+// halaman Tagihan, bot WA, ringkasan harian, pengingat, dan broadcast.
+type custState struct {
+	Status     string    // lunas | kurang | tunggakan | ditunda | belum | telat | lewat | isolir | nonaktif
+	Due        time.Time // jatuh tempo bulan ini
+	Short      float64   // kekurangan bayar bulan ini (status kurang)
+	Arrears    []string  // bulan tunggakan sebelum bulan ini
+	ArrearsAmt float64
+	Owed       float64 // total yang belum dibayar sampai saat ini
+}
+
+func custStatus(c *store.Customer, paid, def map[string]bool, paidAmt float64, now time.Time, grace int) custState {
+	st, due := billStatus(c, paid, def, now, grace)
+	am, extra := arrears(c, paid, def, now)
+	cs := custState{Status: st, Due: due, Arrears: am, ArrearsAmt: extra}
+	switch {
+	case !c.Active:
+		cs.Status = "nonaktif"
+	case st == "lunas" && c.Fee > 0 && paidAmt < c.Fee:
+		cs.Status, cs.Short = "kurang", c.Fee-paidAmt
+		cs.Owed = cs.Short + extra
+	case st == "lunas" && len(am) > 0:
+		cs.Status, cs.Owed = "tunggakan", extra
+	case st == "lunas":
+	default:
+		cs.Owed = c.Fee + extra
+	}
+	return cs
+}
+
+// unpaid: status yang berarti masih ada yang harus dibayar.
+func (cs custState) unpaid() bool { return cs.Status != "lunas" && cs.Status != "nonaktif" }
+
+var statusLabels = map[string]string{
+	"lunas": "Lunas", "kurang": "Kurang bayar", "tunggakan": "Ada tunggakan", "ditunda": "Ditunda", "belum": "Belum bayar",
+	"telat": "Telat", "lewat": "Lewat toleransi", "isolir": "Diisolir", "nonaktif": "Nonaktif",
+}
+
+func statusLabel(st string) string {
+	if l, ok := statusLabels[st]; ok {
+		return l
+	}
+	return st
+}
+
 func findSecret(c ros.Client, name string) (ros.Item, error) {
 	l, err := c.Print("/ppp/secret", map[string]string{"name": name})
 	if err != nil {
@@ -347,10 +392,9 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 	var rows []billRow
 	var expect, got, owed float64
 	lastPay := s.st.LastPayments(rt.ID)
-	paidNow := map[string]float64{} // jumlah dibayar per pelanggan untuk periode ini
-	for _, p := range s.st.Payments(rt.ID, "", period) {
-		got += p.Amount
-		paidNow[p.Secret] += p.Amount
+	paidNow := s.st.PaidAmounts(rt.ID, period) // jumlah dibayar per pelanggan untuk periode ini
+	for _, v := range paidNow {
+		got += v
 	}
 	counts := map[string]int{}
 	for _, sc := range secrets {
@@ -358,12 +402,9 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			Online: online[sc["name"]], Disabled: sc["disabled"] == "true" || sc["disabled"] == "yes"}
 		if cu := custs[sc["name"]]; cu != nil {
 			row.Cust = cu
-			st, due := billStatus(cu, paid[cu.Secret], def[cu.Secret], now, cfg.Grace)
-			row.Due = due.Format("02/01")
-			if !cu.Active {
-				st = "nonaktif"
-			}
-			row.Status = st
+			cs := custStatus(cu, paid[cu.Secret], def[cu.Secret], paidNow[cu.Secret], now, cfg.Grace)
+			st := cs.Status
+			row.Due, row.Status, row.Short = cs.Due.Format("02/01"), st, cs.Short
 			var periods []string
 			for p := range paid[cu.Secret] {
 				periods = append(periods, p)
@@ -392,15 +433,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 					row.NextArrears = strings.Join(short, ", ")
 				}
 			}
-			am, extra := arrears(cu, paid[cu.Secret], def[cu.Secret], now)
-			if st == "lunas" && paidNow[cu.Secret] < cu.Fee {
-				// tercatat bayar, tapi nominalnya kurang dari biaya bulanan
-				st, row.Status = "kurang", "kurang"
-				row.Short = cu.Fee - paidNow[cu.Secret]
-			} else if st == "lunas" && len(am) > 0 {
-				// bulan ini lunas tapi masih ada bulan lama yang belum dibayar
-				st, row.Status = "tunggakan", "tunggakan"
-			}
+			am, extra := cs.Arrears, cs.ArrearsAmt
 			counts[st]++
 			row.Bill, row.Arrears, row.Deferred, row.ArrearsN = cu.Fee+extra, periodRange(am), st == "ditunda", len(am)
 			if len(am) > 1 {
@@ -409,17 +442,9 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 			if cu.Active && st != "ditunda" {
 				expect += row.Bill
 			}
-			switch {
-			case !cu.Active || st == "lunas" || st == "nonaktif":
-			case st == "kurang":
-				owed += row.Short + extra
-			case st == "tunggakan":
-				owed += extra // bulan ini sudah lunas, sisa tunggakan lama
-			default:
-				owed += row.Bill // termasuk bulan yang ditunda & tunggakan
-			}
-			if st != "lunas" && st != "nonaktif" && st != "ditunda" {
-				row.WA = waLink(cu.Phone, cfg.WATemplate, sc["name"], monthName, fmtMoney(rt.Currency, row.Bill), due.Format("02/01/2006"))
+			owed += cs.Owed
+			if cs.unpaid() && st != "ditunda" {
+				row.WA = waLink(cu.Phone, cfg.WATemplate, sc["name"], monthName, fmtMoney(rt.Currency, cs.Owed), cs.Due.Format("02/01/2006"))
 			}
 		}
 		rows = append(rows, row)
@@ -451,7 +476,7 @@ func (s *Server) billing(w http.ResponseWriter, r *http.Request, rt *store.Route
 		}
 		rows = vis
 	}
-	data := map[string]any{"Bcast": bcastGet(rt.ID), "BcastTargets": bcastTargets, "Rows": rows, "ShowAll": showAll, "Offline": offline, "Cfg": cfg, "Period": period, "Month": monthName, "Expect": expect, "Got": got, "Owed": owed,
+	data := map[string]any{"Bcast": s.bcastGet(rt.ID), "BcastTargets": bcastTargets, "Rows": rows, "ShowAll": showAll, "Offline": offline, "Cfg": cfg, "Period": period, "Month": monthName, "Expect": expect, "Got": got, "Owed": owed,
 		"Counts": counts, "Charts": string(charts), "Profiles": nil}
 	if n := q.Get("edit"); n != "" {
 		cu := custs[n]

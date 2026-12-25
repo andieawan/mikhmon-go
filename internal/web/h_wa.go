@@ -168,10 +168,13 @@ func (s *Server) billingWA(w http.ResponseWriter, r *http.Request, rt *store.Rou
 		var list []*store.Customer
 		paid := s.st.PaidPeriods(rt.ID)
 		def := s.st.Deferrals(rt.ID)
+		amts := s.st.PaidAmounts(rt.ID, now.Format("2006-01"))
 		for _, cu := range s.st.Customers(rt.ID) {
-			st, _ := billStatus(cu, paid[cu.Secret], def[cu.Secret], now, cfg.Grace)
-			if cu.Active && st != "lunas" && st != "ditunda" && cu.Phone != "" {
-				list = append(list, billFor(cu, paid[cu.Secret], def[cu.Secret], now))
+			cs := custStatus(cu, paid[cu.Secret], def[cu.Secret], amts[cu.Secret], now, cfg.Grace)
+			if cs.unpaid() && cs.Status != "ditunda" && cu.Phone != "" {
+				cp := *cu
+				cp.Fee = cs.Owed // nominal di pesan = sisa yang harus dibayar
+				list = append(list, &cp)
 			}
 		}
 		if s.wa == nil || !s.wa.Connected() {
@@ -240,20 +243,23 @@ func (s *Server) planReminders(rt *store.Router, c ros.Client) []reminderJob {
 	period, day := now.Format("2006-01"), now.Format("2006-01-02")
 	paid := s.st.PaidPeriods(rt.ID)
 	def := s.st.Deferrals(rt.ID)
+	amts := s.st.PaidAmounts(rt.ID, period)
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location())
 	var jobs []reminderJob
 	for _, cu := range s.st.Customers(rt.ID) {
-		if !cu.Active || cu.Phone == "" || paid[cu.Secret][period] || def[cu.Secret][period] {
-			continue // lunas, atau bulan ini ditunda atas permintaan pelanggan
+		cs := custStatus(cu, paid[cu.Secret], def[cu.Secret], amts[cu.Secret], now, cfg.Grace)
+		if cu.Phone == "" || !cs.unpaid() || cs.Status == "ditunda" {
+			continue // lunas, nonaktif, atau bulan ini ditunda atas permintaan pelanggan
 		}
-		bill := billFor(cu, paid[cu.Secret], def[cu.Secret], now) // termasuk tunggakan bulan yang ditunda
-		due := dueDate(now, cu.DueDay)
+		bill := *cu
+		bill.Fee = cs.Owed // termasuk kekurangan bayar & tunggakan
+		due := cs.Due
 		days := int(due.Sub(today).Hours() / 24)
 		ok, kind := remindDue(cfg, days, s.st.WASentCount(rt.ID, cu.Secret, period, "lewat", ""))
 		if !ok || s.st.WASentCount(rt.ID, cu.Secret, period, kind, day) > 0 {
 			continue
 		}
-		jobs = append(jobs, reminderJob{cu: cu, kind: kind, period: period, text: billMsg(cfg.WATemplate, rt, bill, now, due, bill.Fee)})
+		jobs = append(jobs, reminderJob{cu: cu, kind: kind, period: period, text: billMsg(cfg.WATemplate, rt, &bill, now, due, bill.Fee)})
 	}
 	return jobs
 }

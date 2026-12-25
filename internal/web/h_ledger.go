@@ -130,12 +130,7 @@ type debtRow struct {
 // billingLedger: pembukuan semua pelanggan — uang masuk per bulan (menurut tanggal bayar) dan daftar tunggakan.
 func (s *Server) billingLedger(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	now := s.rnow(rt, c)
-	month := r.URL.Query().Get("m")
-	mt, err := time.ParseInLocation("2006-01", month, time.Local)
-	if err != nil {
-		mt = time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
-		month = mt.Format("2006-01")
-	}
+	mt, month := pickMonth(r, "m", now)
 	pays := s.st.PaymentsReceived(rt.ID, mt, mt.AddDate(0, 1, 0))
 	type payView struct {
 		store.Payment

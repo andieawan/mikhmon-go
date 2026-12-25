@@ -119,16 +119,8 @@ func (s *Store) SaveArchiveConfig(routerID int64, c ArchiveConfig) error {
 // ArchivedNames: nama semua catatan arsip (untuk mencegah hitung dobel bila penghapusan di router gagal).
 func (s *Store) ArchivedNames(routerID int64) map[string]bool {
 	out := map[string]bool{}
-	rows, err := s.db.Query(`SELECT name FROM sales_archive WHERE router_id=?`, routerID)
-	if err != nil {
-		return out
-	}
-	defer rows.Close()
-	for rows.Next() {
-		var n string
-		if rows.Scan(&n) == nil {
-			out[n] = true
-		}
+	for _, n := range s.strList(`SELECT name FROM sales_archive WHERE router_id=?`, routerID) {
+		out[n] = true
 	}
 	return out
 }

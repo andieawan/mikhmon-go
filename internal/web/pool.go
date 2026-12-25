@@ -169,13 +169,19 @@ func (p *pool) invalidate(id int64) {
 	}
 }
 
-func (p *pool) closeIdle(idle time.Duration) {
+// list: salinan daftar pool per router (supaya kunci p.mu tidak ditahan lama).
+func (p *pool) list() []*routerPool {
 	p.mu.Lock()
+	defer p.mu.Unlock()
 	list := make([]*routerPool, 0, len(p.routers))
 	for _, rp := range p.routers {
 		list = append(list, rp)
 	}
-	p.mu.Unlock()
+	return list
+}
+
+func (p *pool) closeIdle(idle time.Duration) {
+	list := p.list()
 	for _, rp := range list {
 		rp.mu.Lock()
 		keep := rp.idle[:0]
@@ -195,12 +201,7 @@ func (p *pool) closeIdle(idle time.Duration) {
 // keepalive mengirim perintah ringan ke koneksi menganggur. Koneksi dikeluarkan dari daftar idle
 // selama dicek; yang gagal/terlalu lama dibuang (request berikutnya akan dial baru).
 func (p *pool) keepalive() {
-	p.mu.Lock()
-	list := make([]*routerPool, 0, len(p.routers))
-	for _, rp := range p.routers {
-		list = append(list, rp)
-	}
-	p.mu.Unlock()
+	list := p.list()
 	for _, rp := range list {
 		rp.mu.Lock()
 		var check []*pconn

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
 	"mikhmon-go/internal/ros"
@@ -24,15 +23,10 @@ type bcastRun struct {
 	Errors              []string
 }
 
-var bcast = struct {
-	sync.Mutex
-	runs map[int64]*bcastRun
-}{runs: map[int64]*bcastRun{}}
-
-func bcastGet(id int64) bcastRun {
-	bcast.Lock()
-	defer bcast.Unlock()
-	if r := bcast.runs[id]; r != nil {
+func (s *Server) bcastGet(id int64) bcastRun {
+	s.bcastMu.Lock()
+	defer s.bcastMu.Unlock()
+	if r := s.bcastRuns[id]; r != nil {
 		c := *r
 		c.Errors = append([]string(nil), r.Errors...)
 		return c
@@ -53,6 +47,7 @@ var bcastTargets = []struct{ Key, Name string }{
 func (s *Server) bcastRecipients(rt *store.Router, target string, now time.Time) []*store.Customer {
 	cfg := s.st.BillingConfig(rt.ID)
 	paid, def := s.st.PaidPeriods(rt.ID), s.st.Deferrals(rt.ID)
+	amts := s.st.PaidAmounts(rt.ID, now.Format("2006-01"))
 	_, down := s.monState(rt.ID).snapshot()
 	var out []*store.Customer
 	for _, cu := range s.st.Customers(rt.ID) {
@@ -68,9 +63,7 @@ func (s *Server) bcastRecipients(rt *store.Router, target string, now time.Time)
 		case "hotspot":
 			ok = cu.IsHotspot()
 		case "unpaid":
-			st, _ := billStatus(cu, paid[cu.Secret], def[cu.Secret], now, cfg.Grace)
-			am, _ := arrears(cu, paid[cu.Secret], def[cu.Secret], now)
-			ok = st != "lunas" || len(am) > 0
+			ok = custStatus(cu, paid[cu.Secret], def[cu.Secret], amts[cu.Secret], now, cfg.Grace).unpaid()
 		case "isolir":
 			ok = cu.Isolated
 		case "down":
@@ -105,7 +98,7 @@ func (s *Server) broadcastStart(w http.ResponseWriter, r *http.Request, rt *stor
 		redirect(w, r, back)
 		return
 	}
-	now := s.localNow(rt)
+	now := s.rnow(rt, nil)
 	list := s.bcastRecipients(rt, target, now)
 	if r.FormValue("preview") == "1" {
 		names := make([]string, 0, len(list))
@@ -129,22 +122,22 @@ func (s *Server) broadcastStart(w http.ResponseWriter, r *http.Request, rt *stor
 		redirect(w, r, back)
 		return
 	}
-	bcast.Lock()
-	if cur := bcast.runs[rt.ID]; cur != nil && cur.Running {
-		bcast.Unlock()
+	s.bcastMu.Lock()
+	if cur := s.bcastRuns[rt.ID]; cur != nil && cur.Running {
+		s.bcastMu.Unlock()
 		s.flash(r, "Broadcast sebelumnya masih berjalan.")
 		redirect(w, r, back)
 		return
 	}
 	run := &bcastRun{Running: true, Total: len(list), Target: target, Started: time.Now().Format("15:04")}
-	bcast.runs[rt.ID] = run
-	bcast.Unlock()
+	s.bcastRuns[rt.ID] = run
+	s.bcastMu.Unlock()
 	go func() {
 		for _, cu := range list {
 			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 			err := s.sendBill(ctx, rt, cu, "broadcast", "", s.bcastText(rt, cu, text, now))
 			cancel()
-			bcast.Lock()
+			s.bcastMu.Lock()
 			if err != nil {
 				run.Failed++
 				if len(run.Errors) < 20 {
@@ -153,11 +146,11 @@ func (s *Server) broadcastStart(w http.ResponseWriter, r *http.Request, rt *stor
 			} else {
 				run.Sent++
 			}
-			bcast.Unlock()
+			s.bcastMu.Unlock()
 		}
-		bcast.Lock()
+		s.bcastMu.Lock()
 		run.Running, run.Done = false, time.Now().Format("15:04")
-		bcast.Unlock()
+		s.bcastMu.Unlock()
 		log.Printf("broadcast %s: %d terkirim, %d gagal", rt.Session, run.Sent, run.Failed)
 	}()
 	s.flash(r, fmt.Sprintf("Broadcast dimulai ke %d pelanggan. Pesan dikirim bergantian dengan jeda supaya nomor tidak diblokir.", len(list)))
@@ -165,5 +158,5 @@ func (s *Server) broadcastStart(w http.ResponseWriter, r *http.Request, rt *stor
 }
 
 func (s *Server) broadcastStatus(w http.ResponseWriter, r *http.Request, rt *store.Router, _ ros.Client) {
-	writeJSON(w, bcastGet(rt.ID))
+	writeJSON(w, s.bcastGet(rt.ID))
 }

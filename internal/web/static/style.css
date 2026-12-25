@@ -267,8 +267,7 @@ ol.steps{padding-left:18px;margin:0}ol.steps li{margin:6px 0}
 .b-ditunda{background:color-mix(in srgb,var(--acc) 18%,transparent);color:var(--acc)}
 .t-ok{color:var(--ok);font-weight:600}.t-warn{color:var(--warn)}.nextbill{white-space:nowrap;line-height:1.45}
 .tile small{display:block;font-size:12px;opacity:.85;margin-top:2px}
-.b-tunggakan{background:color-mix(in srgb,#f07a20 20%,transparent);color:#f07a20}
-.b-kurang{background:color-mix(in srgb,#f07a20 20%,transparent);color:#f07a20}
+.b-tunggakan,.b-kurang{background:color-mix(in srgb,#f07a20 20%,transparent);color:#f07a20}
 
 #totop{position:fixed;right:20px;bottom:22px;z-index:40;width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--panel);color:var(--fg);box-shadow:var(--shadow);display:grid;place-items:center;cursor:pointer;opacity:0;transform:translateY(12px);pointer-events:none;transition:opacity .2s,transform .2s}
 #totop.show{opacity:1;transform:none;pointer-events:auto}#totop:hover{border-color:var(--acc);color:var(--acc)}

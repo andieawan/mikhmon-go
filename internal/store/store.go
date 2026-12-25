@@ -382,18 +382,7 @@ func (s *Store) DataDir() string { return s.dir }
 // ---------- template voucher ----------
 
 func (s *Store) TemplateNames() []string {
-	rows, err := s.db.Query(`SELECT name FROM templates ORDER BY name`)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var n string
-		rows.Scan(&n)
-		out = append(out, n)
-	}
-	return out
+	return s.strList(`SELECT name FROM templates ORDER BY name`)
 }
 
 func (s *Store) Template(name string) (string, bool) {
@@ -487,4 +476,39 @@ func (s *Store) SaveQuickPrint(q *QuickPrint) error {
 func (s *Store) DeleteQuickPrint(routerID, id int64) error {
 	_, err := s.db.Exec(`DELETE FROM quickprints WHERE id=? AND router_id=?`, id, routerID)
 	return err
+}
+
+// strList menjalankan query satu kolom teks dan mengembalikan hasilnya (nil bila gagal).
+func (s *Store) strList(q string, args ...any) []string {
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return nil
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var v string
+		if rows.Scan(&v) == nil {
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// sumBy menjalankan query dua kolom (kunci teks, angka) menjadi map.
+func (s *Store) sumBy(q string, args ...any) map[string]float64 {
+	out := map[string]float64{}
+	rows, err := s.db.Query(q, args...)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var k string
+		var v float64
+		if rows.Scan(&k, &v) == nil {
+			out[k] = v
+		}
+	}
+	return out
 }

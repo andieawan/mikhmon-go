@@ -33,26 +33,32 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.11.0"
+const Version = "0.11.1"
 
 type Server struct {
-	restart  func()
-	botInbox []botIn
-	st       *store.Store
-	pages    map[string]*template.Template
-	mu       sync.Mutex
-	sessions map[string]*session
-	secret   []byte
-	fails    map[string]*failInfo // pembatas percobaan login per IP
-	pool     *pool
-	cache    memCache
-	wa       Messenger
-	wg       *wgs.Manager
-	proxies  []netip.Prefix
-	setupAny bool
-	alerts   alertMgr
-	bot      botState
-	archive  archiveMgr
+	// status kerja latar belakang
+	bcastMu   sync.Mutex
+	bcastRuns map[int64]*bcastRun
+	usageMu   sync.Mutex
+	usageLast map[int64]map[string]usageSample
+	backupMu  sync.Mutex
+	restart   func()
+	botInbox  []botIn
+	st        *store.Store
+	pages     map[string]*template.Template
+	mu        sync.Mutex
+	sessions  map[string]*session
+	secret    []byte
+	fails     map[string]*failInfo // pembatas percobaan login per IP
+	pool      *pool
+	cache     memCache
+	wa        Messenger
+	wg        *wgs.Manager
+	proxies   []netip.Prefix
+	setupAny  bool
+	alerts    alertMgr
+	bot       botState
+	archive   archiveMgr
 }
 
 type session struct {
@@ -78,7 +84,8 @@ var noWorker = false
 
 func New(st *store.Store) (*Server, error) {
 	s := &Server{st: st, sessions: map[string]*session{}, secret: st.SessionSecret(), fails: map[string]*failInfo{}, pool: newPool(), wg: wgs.New(),
-		bot: botState{router: map[string]int64{}, rebootAt: map[string]time.Time{}}}
+		bot:       botState{router: map[string]int64{}, rebootAt: map[string]time.Time{}},
+		bcastRuns: map[int64]*bcastRun{}, usageLast: map[int64]map[string]usageSample{}}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}
@@ -119,12 +126,13 @@ var funcs = template.FuncMap{
 		m = strings.ToLower(m)
 		return strings.Contains(m, "failed") || strings.Contains(m, "error")
 	},
-	"money": fmtMoney,
-	"add":   func(a, b int) int { return a + b },
-	"get":   func(m map[string]string, k string) string { return m[k] },
-	"join":  strings.Join,
-	"json":  func(v any) string { b, _ := json.Marshal(v); return string(b) },
-	"list":  func(v ...string) []string { return v },
+	"money":       fmtMoney,
+	"add":         func(a, b int) int { return a + b },
+	"get":         func(m map[string]string, k string) string { return m[k] },
+	"join":        strings.Join,
+	"statusLabel": statusLabel,
+	"json":        func(v any) string { b, _ := json.Marshal(v); return string(b) },
+	"list":        func(v ...string) []string { return v },
 	"dict": func(kv ...any) map[string]any {
 		m := map[string]any{}
 		for i := 0; i+1 < len(kv); i += 2 {

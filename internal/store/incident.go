@@ -67,19 +67,7 @@ func (s *Store) Incidents(routerID int64, from, to string) []Incident {
 
 // IncidentMonths: daftar bulan (YYYY-MM) yang punya catatan, terbaru dulu.
 func (s *Store) IncidentMonths(routerID int64) []string {
-	rows, err := s.db.Query(`SELECT DISTINCT substr(started,1,7) FROM incidents WHERE router_id=? ORDER BY 1 DESC`, routerID)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var m string
-		if rows.Scan(&m) == nil {
-			out = append(out, m)
-		}
-	}
-	return out
+	return s.strList(`SELECT DISTINCT substr(started,1,7) FROM incidents WHERE router_id=? ORDER BY 1 DESC`, routerID)
 }
 
 func (s *Store) DeleteIncidents(routerID int64, ids []int64) error {

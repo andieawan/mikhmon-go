@@ -5,7 +5,6 @@ import (
 	"sort"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 
 	"mikhmon-go/internal/ros"
@@ -20,11 +19,6 @@ type usageSample struct {
 	rx, tx   int64
 	observed bool
 }
-
-var usageState = struct {
-	sync.Mutex
-	last map[int64]map[string]usageSample
-}{last: map[int64]map[string]usageSample{}}
 
 const usageEvery = 5 * time.Minute
 
@@ -65,10 +59,10 @@ func (s *Server) sampleUsage(rt *store.Router) {
 		tx, _ := strconv.ParseInt(it["tx-byte"], 10, 64)
 		cur[name] = usageSample{session: sess[name], rx: rx, tx: tx, observed: true}
 	}
-	usageState.Lock()
-	prev := usageState.last[rt.ID]
-	usageState.last[rt.ID] = cur
-	usageState.Unlock()
+	s.usageMu.Lock()
+	prev := s.usageLast[rt.ID]
+	s.usageLast[rt.ID] = cur
+	s.usageMu.Unlock()
 	if prev == nil {
 		return // sampel pertama sejak aplikasi jalan: jadi patokan saja
 	}
@@ -95,11 +89,8 @@ type usageRow struct {
 }
 
 func (s *Server) usagePage(w http.ResponseWriter, r *http.Request, rt *store.Router, _ ros.Client) {
-	now := s.localNow(rt)
-	month := r.URL.Query().Get("month")
-	if _, err := time.Parse("2006-01", month); err != nil {
-		month = now.Format("2006-01")
-	}
+	now := s.rnow(rt, nil)
+	_, month := pickMonth(r, "month", now)
 	list := s.st.UsageMonth(rt.ID, month)
 	custs := s.st.Customers(rt.ID)
 	var rows []usageRow
@@ -126,10 +117,7 @@ func (s *Server) usagePage(w http.ResponseWriter, r *http.Request, rt *store.Rou
 	if len(rows) > 0 {
 		avg = (sumUp + sumDown) / int64(len(rows))
 	}
-	months := s.st.UsageMonths(rt.ID)
-	if len(months) == 0 || months[0] != now.Format("2006-01") {
-		months = append([]string{now.Format("2006-01")}, months...)
-	}
+	months := withMonth(s.st.UsageMonths(rt.ID), now)
 	s.render(w, r, "usage", &Page{Title: "Pemakaian Kuota PPPoE", Router: rt, Active: "usage", Data: map[string]any{
 		"Rows": rows, "Month": month, "Months": months, "Up": sumUp, "Down": sumDown, "Total": sumUp + sumDown, "Avg": avg,
 		"N": len(rows), "Every": int(usageEvery / time.Minute),

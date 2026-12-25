@@ -354,3 +354,29 @@ func TestBotInboxReasons(t *testing.T) {
 		}
 	}
 }
+
+func TestCustStatusSingleSource(t *testing.T) {
+	now := time.Date(2026, 12, 21, 0, 0, 0, 0, time.Local)
+	cu := &store.Customer{Secret: "x", Fee: 50000, DueDay: 25, Active: true, Start: "2026-11"}
+	paidDec := map[string]bool{"2026-11": true, "2026-12": true}
+	if cs := custStatus(cu, paidDec, nil, 30000, now, 3); cs.Status != "kurang" || cs.Short != 20000 || cs.Owed != 20000 {
+		t.Fatalf("kurang: %+v", cs)
+	}
+	if cs := custStatus(cu, map[string]bool{"2026-12": true}, nil, 50000, now, 3); cs.Status != "tunggakan" || cs.Owed != 50000 {
+		t.Fatalf("tunggakan: %+v", cs)
+	}
+	if cs := custStatus(cu, paidDec, nil, 50000, now, 3); cs.Status != "lunas" || cs.Owed != 0 || cs.unpaid() {
+		t.Fatalf("lunas: %+v", cs)
+	}
+	if cs := custStatus(cu, map[string]bool{"2026-11": true}, nil, 0, now, 3); cs.Status != "belum" || cs.Owed != 50000 {
+		t.Fatalf("belum: %+v", cs)
+	}
+	off := *cu
+	off.Active = false
+	if cs := custStatus(&off, nil, nil, 0, now, 3); cs.Status != "nonaktif" || cs.unpaid() {
+		t.Fatalf("nonaktif: %+v", cs)
+	}
+	if statusLabel("kurang") != "Kurang bayar" || statusLabel("zzz") != "zzz" {
+		t.Fatal("label")
+	}
+}

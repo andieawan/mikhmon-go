@@ -54,34 +54,5 @@ func (s *Store) UsageMonth(routerID int64, month string) []Usage {
 }
 
 func (s *Store) UsageMonths(routerID int64) []string {
-	rows, err := s.db.Query(`SELECT DISTINCT month FROM ppp_usage WHERE router_id=? ORDER BY month DESC`, routerID)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []string
-	for rows.Next() {
-		var m string
-		if rows.Scan(&m) == nil {
-			out = append(out, m)
-		}
-	}
-	return out
-}
-
-// UsageHistory: pemakaian satu pelanggan per bulan (terbaru dulu, maks 12).
-func (s *Store) UsageHistory(routerID int64, secret string) []Usage {
-	rows, err := s.db.Query(`SELECT month,up,down,updated FROM ppp_usage WHERE router_id=? AND secret=? ORDER BY month DESC LIMIT 12`, routerID, secret)
-	if err != nil {
-		return nil
-	}
-	defer rows.Close()
-	var out []Usage
-	for rows.Next() {
-		var u Usage
-		if rows.Scan(&u.Secret, &u.Up, &u.Down, &u.Updated) == nil {
-			out = append(out, u)
-		}
-	}
-	return out
+	return s.strList(`SELECT DISTINCT month FROM ppp_usage WHERE router_id=? ORDER BY month DESC`, routerID)
 }

@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"strconv"
 	"sync"
 	"time"
@@ -51,10 +52,33 @@ func (mc *memCache) dropPrefix(p string) {
 
 func rkey(rt *store.Router, k string) string { return strconv.FormatInt(rt.ID, 10) + ":" + k }
 
+// pickMonth membaca parameter bulan (YYYY-MM) dari query; bila kosong/tidak valid dipakai bulan dari now.
+// Mengembalikan awal bulan (jam lokal) dan teksnya.
+func pickMonth(r *http.Request, key string, now time.Time) (time.Time, string) {
+	if mt, err := time.ParseInLocation("2006-01", r.URL.Query().Get(key), time.Local); err == nil {
+		return mt, mt.Format("2006-01")
+	}
+	mt := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.Local)
+	return mt, mt.Format("2006-01")
+}
+
+// withMonth memastikan bulan berjalan ada di awal daftar pilihan bulan (terbaru dulu).
+func withMonth(months []string, now time.Time) []string {
+	cur := now.Format("2006-01")
+	if len(months) == 0 || months[0] != cur {
+		months = append([]string{cur}, months...)
+	}
+	return months
+}
+
 // rnow: jam router, dihitung dari selisih jam yang di-cache 10 menit (hemat satu permintaan per halaman).
+// c boleh nil (halaman tanpa koneksi router): dipakai selisih terakhir, atau jam server.
 func (s *Server) rnow(rt *store.Router, c ros.Client) time.Time {
 	if v, ok := s.cache.get(rkey(rt, "clockoff")); ok {
 		return time.Now().Add(v.(time.Duration))
+	}
+	if c == nil {
+		return time.Now()
 	}
 	t := routerNow(c)
 	s.cache.set(rkey(rt, "clockoff"), time.Until(t), 10*time.Minute)
