@@ -35,7 +35,7 @@
 </div>
 <form method="post" action="/wa/bot" class="card">
   <input type="hidden" name="csrf" value="{{.CSRF}}">{{$b := $d.Bot}}
-  <h3>{{icon "activity"}} Bot WhatsApp — kirim perintah, router menjawab</h3>
+  <h3>{{icon "chat"}} Bot WhatsApp — kirim perintah, router menjawab</h3>
   <p class="muted small">Kirim pesan ke nomor WA yang tertaut di atas{{with $s.Phone}} (+{{.}}){{end}} dari nomor lain, misalnya <code>status</code>, <code>ppp</code>, <code>cek budi</code>, <code>voucher Rp1000 5</code>. Ketik <code>menu</code> untuk daftar lengkap. Nomor lain yang tidak terdaftar tidak dibalas.</p>
   <label class="chk"><input type="checkbox" name="enabled" {{if $b.Enabled}}checked{{end}}> <b>Aktifkan bot</b></label>
   <div class="cols astart">
@@ -44,7 +44,7 @@
     <div><label class="chk"><input type="checkbox" name="customers" {{if $b.Customers}}checked{{end}}> Pelanggan boleh bertanya</label>
       <p class="muted small">Nomor pelanggan di menu Tagihan bisa mengirim <code>tagihan</code> (cek tagihan sendiri) dan <code>status</code> (cek koneksi sendiri). Mereka tidak bisa melihat data pelanggan lain.</p></div>
   </div>
-  <div class="btngroup"><button class="btn primary">{{icon "save"}}Simpan</button></div>
+  <div class="row"><button class="btn primary">{{icon "save"}}Simpan</button></div>
   <details class="adv"><summary class="muted small">Daftar perintah admin</summary><pre class="code">status · ppp · cek &lt;nama&gt; · aktif · voucher &lt;profile&gt; [jumlah] · penjualan · tagihan
 bayar &lt;nama&gt; [nominal] · kick &lt;nama&gt; · reboot · router · pakai &lt;nama router&gt; · menu</pre></details>
   <h4 style="margin:14px 0 6px">Pesan masuk terakhir</h4>

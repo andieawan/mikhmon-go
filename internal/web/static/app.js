@@ -108,7 +108,8 @@ document.addEventListener('DOMContentLoaded',()=>{
   const grps=$$('#sidenav details.navgrp');if(grps.length){let saved=null;try{saved=localStorage.getItem('mg-navgrp')}catch(e){}
     if(!grps.some(g=>g.hasAttribute('data-cur'))){const want=saved||grps[0].dataset.g;grps.forEach(g=>g.open=g.dataset.g===want)}
     grps.forEach(g=>g.addEventListener('toggle',()=>{if(!g.open)return;grps.forEach(o=>{if(o!==g)o.open=false});try{localStorage.setItem('mg-navgrp',g.dataset.g)}catch(e){}}))}
-  if(location.hash==='#arsip'){const a=document.getElementById('arsip');if(a)a.open=true}
+  if(location.hash.length>1){const a=document.getElementById(location.hash.slice(1));if(a&&a.tagName==='DETAILS')a.open=true}
+  document.addEventListener('click',e=>{const b=e.target.closest('[data-open]');if(!b)return;const d=document.getElementById(b.dataset.open);if(d){d.open=true;d.scrollIntoView({block:'start',behavior:'smooth'})}});
   const pm=$('#paymonths'),pa=$('#payamount'),pt=$('#paytotal');if(pm&&pa&&pt){const u=()=>{const n=+pm.value,v=+pa.value||0;pt.textContent=n>1?('Total dibayar: '+(n*v).toLocaleString('id-ID')+' untuk '+n+' bulan'):''};pm.onchange=u;pa.oninput=u;u()}
   // salin ke clipboard
   $$('[data-copy]').forEach(b=>b.onclick=async()=>{const t=$(b.dataset.copy).textContent;try{await navigator.clipboard.writeText(t)}catch(e){const r=document.createRange();r.selectNodeContents($(b.dataset.copy));const sel=getSelection();sel.removeAllRanges();sel.addRange(r);document.execCommand('copy')}toast('Script disalin.')});

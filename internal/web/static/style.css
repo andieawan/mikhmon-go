@@ -276,3 +276,28 @@ ol.steps{padding-left:18px;margin:0}ol.steps li{margin:6px 0}
 .chips .pill.on{background:var(--acc);border-color:transparent;color:#fff}
 @media print{body.bare{margin:0}.f4page{margin:0;outline:0;box-shadow:none}.vh{-webkit-print-color-adjust:exact;print-color-adjust:exact}}
 .ubar{height:8px;border-radius:4px;background:var(--panel-2);overflow:hidden}.ubar span{display:block;height:100%;background:var(--acc);border-radius:4px}
+
+/* panel aksi (broadcast, akun voucher): tersembunyi sampai dibuka dari tombol */
+details.panel:not([open]){display:none}
+details.panel>summary{cursor:pointer;font-weight:600;list-style:none;display:flex;align-items:center;gap:8px}
+details.panel>summary::-webkit-details-marker{display:none}
+.btn.ghost-danger{background:transparent;border-color:color-mix(in srgb,var(--bad) 55%,transparent);color:var(--bad)}
+.btn.ghost-danger:hover{background:color-mix(in srgb,var(--bad) 12%,transparent)}
+@media (max-width:900px){
+  .tbl.cards td.tstack{flex-wrap:wrap}
+  .tbl.cards td.tstack::before{flex:1 0 100%}
+  .tbl.cards td.tstack{justify-content:flex-start;text-align:left;row-gap:2px;column-gap:6px}
+  .tbl.cards td.tstack br{display:none}
+  .tbl.cards td.tstack>*{white-space:normal}
+  .tbl.cards td.acts{flex-wrap:wrap;justify-content:flex-start;gap:6px;padding-top:8px;border-top:1px solid var(--line);margin-top:4px}
+  .tbl.cards td.acts form.inline{display:contents}
+}
+
+/* kartu ringkas (daftar user hotspot di HP): 2 kolom, label kecil di atas nilai */
+@media (max-width:900px){
+  .tbl.cards.compact tr{display:grid;grid-template-columns:1fr 1fr;column-gap:4px;padding:6px 4px 4px}
+  .tbl.cards.compact td{flex-direction:column;align-items:flex-start;text-align:left;gap:0;padding:3px 10px;min-width:0;overflow-wrap:anywhere}
+  .tbl.cards.compact td::before{font-size:11px}
+  .tbl.cards.compact td:first-child:has(>input[type=checkbox])+td{padding-right:10px}
+  .tbl.cards.compact td:last-child{grid-column:1/-1;flex-direction:row;gap:14px}
+}

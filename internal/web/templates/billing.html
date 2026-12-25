@@ -81,7 +81,7 @@
     <a class="btn sm primary" href="/wa">Hubungkan (scan QR)</a>{{end}}
 </div>
 
-<details class="card" id="bcast" {{if $d.Bcast.Running}}open{{end}}><summary class="muted small" style="cursor:pointer">{{icon "send"}} Broadcast WA ke pelanggan</summary>
+<details class="card panel" id="bcast" {{if $d.Bcast.Running}}open{{end}}><summary>{{icon "send"}} Broadcast WA ke pelanggan <span class="muted small">— tutup</span></summary>
 {{if ne $d.WA.State "connected"}}<p class="small t-warn">WhatsApp belum terhubung — hubungkan dulu di menu WhatsApp.</p>{{end}}
 <form method="post" action="{{$r}}/billing/broadcast" id="bcform" style="margin-top:10px"><input type="hidden" name="csrf" value="{{.CSRF}}">
   <label>Kirim ke <select name="target">{{range $d.BcastTargets}}<option value="{{.Key}}">{{.Name}}</option>{{end}}</select></label>
@@ -98,7 +98,7 @@
 </form>
 <div id="bcstat" class="small" data-url="{{$r}}/billing/broadcast" {{if $d.Bcast.Running}}data-run="1"{{end}}>{{with $d.Bcast}}{{if .Total}}Broadcast {{.Started}}: {{.Sent}} terkirim, {{.Failed}} gagal dari {{.Total}}{{if .Running}} — sedang berjalan…{{else}} — selesai {{.Done}}{{end}}{{range .Errors}}<br><span class="t-warn">{{.}}</span>{{end}}{{end}}{{end}}</div>
 </details>
-<details class="card" id="addhs"><summary class="muted small" style="cursor:pointer">{{icon "ticket"}} Tambah akun voucher bulanan (user hotspot yang ditagih per bulan)</summary>
+<details class="card panel" id="addhs"><summary>{{icon "ticket"}} Tambah akun voucher bulanan <span class="muted small">(user hotspot yang ditagih per bulan) — tutup</span></summary>
 <form method="post" action="{{$r}}/billing/customer" class="cols" style="margin-top:10px">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="kind" value="hotspot"><input type="hidden" name="active" value="on">
   <div><label>Username voucher <input name="secret" required placeholder="mis. nayra"></label>
@@ -115,21 +115,21 @@
   <div class="row"><b>Periode {{$d.Month}}</b>
     <a class="btn sm primary" href="{{$r}}/billing/new">{{icon "plus"}}Pelanggan PPPoE baru</a>
     <a class="btn sm" href="{{$r}}/billing/ledger">{{icon "receipt"}}Pembukuan</a>
-    <button type="button" class="btn sm" onclick="document.getElementById('bcast').open=true;document.getElementById('bcast').scrollIntoView({block:'center'})">{{icon "send"}}Broadcast WA</button>
-    <button type="button" class="btn sm" onclick="document.getElementById('addhs').open=true;document.getElementById('addhs').scrollIntoView({block:'center'})">{{icon "plus"}}Akun voucher bulanan</button>
+    <button type="button" class="btn sm" data-open="bcast">{{icon "send"}}Broadcast WA</button>
+    <button type="button" class="btn sm" data-open="addhs">{{icon "plus"}}Akun voucher bulanan</button>
     {{if $d.Cfg.AutoIsolate}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="check"><button class="btn sm">{{icon "refresh"}}Periksa isolir sekarang</button></form>{{end}}
     <input class="tfilter" placeholder="Cari…" oninput="filterTable(this)">
     {{if $d.ShowAll}}<a class="btn sm" href="{{$r}}/billing">Hanya yang online</a>{{else if $d.Offline}}<a class="btn sm" href="{{$r}}/billing?semua=1">Tampilkan offline ({{$d.Offline}})</a>{{end}}</div>
   <div class="scroll"><table class="tbl">
   <thead><tr><th>Pelanggan</th><th>Profile</th><th>Online</th><th>Biaya/bln</th><th>Tagihan berikutnya</th><th>Status</th><th>Terakhir bayar</th><th></th></tr></thead>
   <tbody>{{range $d.Rows}}<tr class="{{if .Disabled}}dis{{end}}">
-    <td><b>{{.Name}}</b>{{with .Comment}}<br><span class="muted small">{{.}}</span>{{end}}</td><td>{{.Profile}}{{if eq .Service "voucher"}} <span class="badge b-ditunda">voucher</span>{{end}}</td><td><span class="badge {{if .Online}}b-lunas{{else}}b-nonaktif{{end}}">{{if .Online}}online{{else}}offline{{end}}</span></td>
+    <td class="tstack"><b>{{.Name}}</b>{{with .Comment}}<br><span class="muted small">{{.}}</span>{{end}}</td><td>{{.Profile}}{{if eq .Service "voucher"}} <span class="badge b-ditunda">voucher</span>{{end}}</td><td><span class="badge {{if .Online}}b-lunas{{else}}b-nonaktif{{end}}">{{if .Online}}online{{else}}offline{{end}}</span></td>
     {{if .Cust}}
     <td class="num">{{money $cur .Cust.Fee}}</td>
-    <td class="nextbill"><b>{{money $cur .NextAmount}}</b> <span class="muted small">{{.NextName}}</span><br><span class="muted small" title="Jatuh tempo">tempo {{.NextDue}}</span>{{with .NextArrears}}<br><span class="small t-warn" title="Tunggakan yang ikut ditagih">+ tunggakan {{.}}</span>{{end}}</td>
+    <td class="nextbill tstack"><b>{{money $cur .NextAmount}}</b> <span class="muted small">{{.NextName}}</span><br><span class="muted small" title="Jatuh tempo">tempo {{.NextDue}}</span>{{with .NextArrears}}<br><span class="small t-warn" title="Tunggakan yang ikut ditagih">+ tunggakan {{.}}</span>{{end}}</td>
     <td><span class="badge b-{{.Status}}">{{if eq .Status "kurang"}}Kurang {{money $cur .Short}}{{else}}{{statusLabel .Status}}{{end}}</span></td>
-    <td class="nowrap">{{if .LastPaidAt}}{{.LastPaidAt}}<br><span class="muted small">untuk {{.LastPaidFor}}</span>{{else}}{{.LastPaid}}{{end}}{{with .PaidUntil}}<br><span class="small t-ok" title="Sudah dibayar di muka">lunas s/d {{.}}</span>{{end}}</td>
-    <td class="nowrap"><a class="btn sm primary" href="{{$r}}/billing?pay={{.Name}}">Bayar</a>
+    <td class="nowrap tstack">{{if .LastPaidAt}}{{.LastPaidAt}}<br><span class="muted small">untuk {{.LastPaidFor}}</span>{{else}}{{.LastPaid}}{{end}}{{with .PaidUntil}}<br><span class="small t-ok" title="Sudah dibayar di muka">lunas s/d {{.}}</span>{{end}}</td>
+    <td class="nowrap acts" data-label=""><a class="btn sm primary" href="{{$r}}/billing?pay={{.Name}}">Bayar</a>
       {{if .WA}}{{if eq $d.WA.State "connected"}}<form method="post" action="{{$r}}/billing/wa" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm">Kirim WA</button></form>{{else}}<a class="btn sm" target="_blank" href="{{.WA}}">WA</a>{{end}}{{end}}
       {{if .Deferred}}<form method="post" action="{{$r}}/billing/defer" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><input type="hidden" name="undo" value="1"><button class="btn sm" title="Batalkan penundaan bulan ini">Batal tunda</button></form>
       {{else if and (ne .Status "lunas") (ne .Status "nonaktif") (ne .Status "isolir") (lt .ArrearsN $d.Cfg.MaxDefer)}}<form method="post" action="{{$r}}/billing/defer" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}"><button class="btn sm" title="Pelanggan bayar bulan ini bersama bulan depan" onclick="return confirm('Tunda tagihan {{.Name}} bulan ini? Akan ditagihkan dobel bulan depan.')">Tunda</button></form>{{end}}
@@ -137,7 +137,7 @@
       <a class="btn sm" href="{{$r}}/billing?edit={{.Name}}" title="Ubah biaya, jatuh tempo, nomor WA">Edit</a>
       {{if eq .Service "voucher"}}<a class="btn sm" href="{{$r}}/hotspot/users/edit?name={{.Name}}&back={{$r}}/billing" title="Ubah user hotspot: password, profile, batas">User</a>{{end}}
       {{if or $d.Cfg.AutoIsolate .Cust.Isolated}}<form method="post" action="{{$r}}/billing/action" class="inline"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="secret" value="{{.Name}}">
-      {{if .Cust.Isolated}}<input type="hidden" name="act" value="restore"><button class="btn sm">Buka isolir</button>{{else}}<input type="hidden" name="act" value="isolate"><button class="btn sm danger" onclick="return confirm('Isolir {{.Name}} sekarang?')">Isolir</button>{{end}}</form>{{end}}</td>
+      {{if .Cust.Isolated}}<input type="hidden" name="act" value="restore"><button class="btn sm">Buka isolir</button>{{else}}<input type="hidden" name="act" value="isolate"><button class="btn sm ghost-danger" onclick="return confirm('Isolir {{.Name}} sekarang? Internetnya akan diputus sampai lunas.')">Isolir</button>{{end}}</form>{{end}}</td>
     {{else}}
     <td colspan="4" class="muted">belum diatur</td>
     <td><a class="btn sm" href="{{$r}}/billing?edit={{.Name}}">Atur tagihan</a></td>

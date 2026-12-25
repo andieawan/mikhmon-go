@@ -35,7 +35,7 @@
     </select>
     <button class="btn sm" onclick="return confirmAct(this.form)">Jalankan</button>
   </div>
-  <div class="scroll"><table class="tbl">
+  <div class="scroll"><table class="tbl compact">
     <thead><tr><th><input type="checkbox" onclick="checkAll(this)"></th><th>Username</th><th>Password</th><th>Profile</th><th class="hm">MAC</th><th>Uptime</th><th class="hm">Bytes In/Out</th><th class="hm">Limit</th><th>Comment</th><th>Expired</th><th></th></tr></thead>
     <tbody>
     {{range $d.Users}}
@@ -43,8 +43,8 @@
       <td><input type="checkbox" name="id" value="{{index . ".id"}}"></td>
       <td><a href="{{$r}}/hotspot/users/edit?name={{index . "name"}}"><b>{{index . "name"}}</b></a></td><td>{{index . "password"}}</td><td>{{index . "profile"}}</td>
       <td class="hm">{{index . "mac-address"}}</td><td>{{index . "uptime"}}</td>
-      <td class="hm">{{bytes (index . "bytes-in")}} / {{bytes (index . "bytes-out")}}</td>
-      <td class="hm">{{index . "limit-uptime"}} {{bytes (index . "limit-bytes-total")}}</td>
+      <td class="hm">{{if or (index . "bytes-in") (index . "bytes-out")}}{{bytes (index . "bytes-in")}} / {{bytes (index . "bytes-out")}}{{else}}<span class="muted">—</span>{{end}}</td>
+      <td class="hm">{{index . "limit-uptime"}}{{with index . "limit-bytes-total"}} {{bytes .}}{{end}}</td>
       <td>{{index . "comment"}}</td>
       <td class="nowrap">{{with index . "_exp"}}{{.}}{{end}}</td>
       <td class="nowrap"><a target="_blank" title="Cetak" href="{{$r}}/hotspot/print?user={{index . "name"}}">{{icon "printer"}}</a> <a target="_blank" title="Cetak + QR" href="{{$r}}/hotspot/print?user={{index . "name"}}&qr=yes">{{icon "qr"}}</a></td>
