@@ -55,7 +55,7 @@ type Manager struct {
 }
 
 func init() {
-	store.SetOSInfo("Mikhmon-Go", [3]uint32{1, 0, 0})
+	store.SetOSInfo("Go-Router", [3]uint32{1, 0, 0})
 	store.DeviceProps.PlatformType = waCompanionReg.DeviceProps_CHROME.Enum()
 }
 

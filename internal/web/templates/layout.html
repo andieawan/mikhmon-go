@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark light">
-<title>{{.Title}}{{with .Router}} · {{.Session}}{{end}} · Mikhmon-Go</title>
+<title>{{.Title}}{{with .Router}} · {{.Session}}{{end}} · Go-Router</title>
 <script>try{var t=localStorage.getItem('mg-theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark');document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="/static/style.css?v={{ver}}">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%234f7cff'/%3E%3Cpath d='M8 21a11 11 0 0 1 16 0M11 17.5a7 7 0 0 1 10 0' stroke='white' stroke-width='2.5' fill='none' stroke-linecap='round'/%3E%3Ccircle cx='16' cy='24' r='2' fill='white'/%3E%3C/svg%3E">
@@ -71,7 +71,7 @@
 {{if .Admin}}
 <header class="top">
   <button class="iconbtn burger" type="button" data-nav aria-label="Menu">{{icon "menu"}}</button>
-  <a class="brand" href="/"><span class="logo">{{icon "wifi"}}</span><span>Mikhmon<b>Go</b></span></a>
+  <a class="brand" href="/"><span class="logo">{{icon "wifi"}}</span><span>Go-<b>Router</b></span></a>
   {{if .Routers}}
   <label class="routersel" title="Pilih router">{{icon "server"}}
     <select onchange="if(this.value)location=this.value" aria-label="Pilih router">
@@ -137,7 +137,7 @@
   <a href="/backup" class="{{if eq .Active "backup"}}on{{end}}">{{icon "download"}}Backup &amp; Restore</a>
   <a href="/account" class="{{if eq .Active "account"}}on{{end}}">{{icon "user"}}Akun</a>
   </details>
-  <div class="ver">Mikhmon-Go v{{ver}}</div>
+  <div class="ver">Go-Router v{{ver}}</div>
 </nav>
 <div class="scrim" data-nav></div>
 <main class="main">
@@ -155,7 +155,7 @@
 <dialog id="palette" aria-label="Cari menu"><input id="pq" placeholder="Ketik nama menu… (Enter untuk membuka)" autocomplete="off"><ul id="pl"></ul></dialog>
 {{else}}
 <main class="center">
-  <div class="authbrand"><span class="logo lg">{{icon "wifi"}}</span><div><b>Mikhmon<span>Go</span></b><small>Panel Hotspot & PPPoE MikroTik</small></div></div>
+  <div class="authbrand"><span class="logo lg">{{icon "wifi"}}</span><div><b>Go-<span>Router</span></b><small>Panel Hotspot & PPPoE MikroTik</small></div></div>
   {{template "content" .}}
 </main>
 {{end}}

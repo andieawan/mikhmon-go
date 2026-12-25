@@ -129,12 +129,12 @@ func (s *Server) wgScript(rt *store.Router) (string, error) {
 	}
 	pfx := wgPrefix(w)
 	server := pfx.Addr().Next()
-	c := `"Mikhmon-Go"`
+	c := `"Go-Router"`
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Mikhmon-Go: terowongan WireGuard untuk router %s (RouterOS v7)\n", rt.Session)
+	fmt.Fprintf(&b, "# Go-Router: terowongan WireGuard untuk router %s (RouterOS v7)\n", rt.Session)
 	fmt.Fprintf(&b, "/interface wireguard peers remove [find interface=%s]\n", wgIfName)
 	fmt.Fprintf(&b, "/ip address remove [find interface=%s]\n", wgIfName)
-	fmt.Fprintf(&b, "/ip firewall filter remove [find comment=%s]\n", c)
+	fmt.Fprintf(&b, "/ip firewall filter remove [find comment=%s or comment=\"Mikhmon-Go\"]\n", c)
 	fmt.Fprintf(&b, "/interface wireguard remove [find name=%s]\n", wgIfName)
 	fmt.Fprintf(&b, "/interface wireguard add name=%s mtu=1420 private-key=\"%s\" comment=%s\n", wgIfName, rt.WGKey, c)
 	fmt.Fprintf(&b, "/interface wireguard peers add interface=%s public-key=\"%s\" endpoint-address=%s endpoint-port=%d allowed-address=%s/32 persistent-keepalive=25s comment=%s\n",

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Jalankan Mikhmon-Go sebagai user non-root. Volume /data dari versi lama (milik root) diambil alih sekali.
+# Jalankan Go-Router sebagai user non-root. Volume /data dari versi lama (milik root) diambil alih sekali.
 set -e
 DATA="${MG_DATA:-/data}"
 if [ "$(id -u)" = "0" ]; then

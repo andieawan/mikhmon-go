@@ -1,5 +1,5 @@
 // Package vtpl mengubah template voucher Mikhmon (PHP) menjadi Go html/template,
-// sehingga template lama bisa ditempel apa adanya ke Mikhmon-Go.
+// sehingga template lama bisa ditempel apa adanya ke Go-Router.
 //
 // Sintaks PHP yang didukung:
 //

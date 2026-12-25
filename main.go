@@ -1,4 +1,4 @@
-// Mikhmon-Go — panel manajemen Hotspot & PPP MikroTik (RouterOS v6/v7).
+// Go-Router — panel manajemen Hotspot & PPP MikroTik (RouterOS v6/v7).
 // Penulisan ulang Mikhmon v3 (Laksamadi Guko) dalam Go. Lisensi GPL-2.0-or-later.
 package main
 
@@ -92,7 +92,7 @@ func main() {
 		}
 	})
 	go func() {
-		log.Printf("Mikhmon-Go v%s berjalan di %s (data: %s)", web.Version, *addr, *data)
+		log.Printf("Go-Router v%s berjalan di %s (data: %s)", web.Version, *addr, *data)
 		if err := hs.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			log.Fatal(err)
 		}

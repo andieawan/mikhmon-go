@@ -33,7 +33,7 @@
   <span class="muted small">{{if .Run.Running}}sedang berjalan…{{else if .Count}}{{.Count}} catatan di arsip ({{.First}}–{{.Last}}){{else}}belum ada arsip · klik untuk atur{{end}}</span></summary>
 <form method="post" action="{{$r}}/report/archive" style="margin-top:12px">
   <input type="hidden" name="csrf" value="{{$.CSRF}}">
-  <p class="muted small">Catatan penjualan lama dipindah dari router ke database Mikhmon-Go supaya router ringan. Laporan, grafik, dan CSV tetap menampilkan data arsip. Catatan baru dihapus dari router setelah tersimpan aman di arsip.</p>
+  <p class="muted small">Catatan penjualan lama dipindah dari router ke database Go-Router supaya router ringan. Laporan, grafik, dan CSV tetap menampilkan data arsip. Catatan baru dihapus dari router setelah tersimpan aman di arsip.</p>
   {{if .Run.Running}}<div class="info small"><b>Sedang berjalan:</b> {{.Run.Msg}} <a href="#arsip" onclick="location.reload()">muat ulang</a></div>
   {{else if .Run.Msg}}<div class="info small">{{.Run.Msg}}</div>{{end}}
   <div class="frow"><span>Di arsip</span><span>{{if .Count}}<b>{{.Count}}</b> catatan · {{money $cur .Total}} · {{.First}} s/d {{.Last}}{{else}}belum ada{{end}}</span></div>

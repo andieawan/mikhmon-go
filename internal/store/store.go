@@ -45,7 +45,7 @@ type Router struct {
 	IdleTimeout int // menit, 0 = nonaktif
 	LiveReport  bool
 	InsecureTLS bool
-	WGIP        string // alamat router di terowongan WireGuard Mikhmon-Go; kosong = koneksi langsung
+	WGIP        string // alamat router di terowongan WireGuard Go-Router; kosong = koneksi langsung
 	WGKey       string // private key WireGuard sisi router (plaintext di memori, terenkripsi di DB)
 }
 
@@ -311,7 +311,7 @@ func (s *Store) DeleteRouter(id int64) error {
 
 // ---------- WireGuard server ----------
 
-// WGSettings: konfigurasi server WireGuard bawaan Mikhmon-Go.
+// WGSettings: konfigurasi server WireGuard bawaan Go-Router.
 type WGSettings struct {
 	PrivateKey string // base64; dibuat otomatis
 	Port       int    // port UDP yang didengarkan aplikasi

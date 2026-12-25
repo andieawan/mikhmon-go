@@ -1,4 +1,4 @@
-// Mikhmon-Go — JS kecil tanpa dependensi.
+// Go-Router — JS kecil tanpa dependensi.
 const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
 const cssVar=n=>getComputedStyle(document.documentElement).getPropertyValue(n).trim();
 

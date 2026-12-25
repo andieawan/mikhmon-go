@@ -23,7 +23,7 @@ type botState struct {
 	rebootAt map[string]time.Time // menunggu konfirmasi reboot
 }
 
-const botAdminMenu = `🤖 *Mikhmon-Go — perintah admin*
+const botAdminMenu = `🤖 *Go-Router — perintah admin*
 • *status* — kondisi router
 • *ppp* — PPPoE online & yang putus
 • *cek <nama>* — detail user PPPoE/hotspot
@@ -240,7 +240,7 @@ func (s *Server) botAdmin(cfg store.BotConfig, from, cmd string, args []string, 
 	}
 	rt := s.botRouterFor(from, routers)
 	if rt == nil {
-		return "Belum ada router terdaftar di Mikhmon-Go."
+		return "Belum ada router terdaftar di Go-Router."
 	}
 	c, rel, err := s.pool.acquire(rt)
 	if err != nil {

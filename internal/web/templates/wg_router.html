@@ -5,7 +5,7 @@
   {{if $d.Err}}
     <div class="info">Script belum bisa dibuat: {{$d.Err}}. Isi dulu di menu <a href="/wireguard">WireGuard</a>.</div>
   {{else}}
-    <p class="muted small">Salin lalu tempel di <b>Terminal</b> router <b>{{$r.Session}}</b> (Winbox → New Terminal). Aman dijalankan ulang; konfigurasi lama Mikhmon-Go diganti.</p>
+    <p class="muted small">Salin lalu tempel di <b>Terminal</b> router <b>{{$r.Session}}</b> (Winbox → New Terminal). Aman dijalankan ulang; konfigurasi lama Go-Router diganti.</p>
     <pre class="code" id="wgscript">{{$d.Script}}</pre>
     <div class="btngroup"><button type="button" class="btn primary" data-copy="#wgscript">{{icon "file"}}Salin script</button>
       <a class="btn" href="/routers/{{$r.ID}}/edit">{{icon "settings"}}Setting Router</a></div>

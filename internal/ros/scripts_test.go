@@ -75,7 +75,7 @@ func TestParsePaidMikhmonV7(t *testing.T) {
 	if m.ExpMode != "remc" || m.Price != "1000" || m.Validity != "8h" || m.SellPrice != "1000" || m.Lock != "Disable" {
 		t.Fatalf("%+v", m)
 	}
-	// script buatan Mikhmon-Go untuk profile yang sama harus punya header identik
+	// script buatan Go-Router untuk profile yang sama harus punya header identik
 	if !strings.HasPrefix(OnLogin("Rp1000", m), `:put (",remc,1000,8h,1000,,Disable,");`) {
 		t.Fatal("header berbeda dari versi berbayar")
 	}

@@ -80,7 +80,7 @@ func classifyErr(e string) string {
 	case strings.Contains(l, "no such host"):
 		return "Nama host router/tunnel tidak ditemukan (DNS)"
 	case strings.Contains(l, "network is unreachable") || strings.Contains(l, "no route to host"):
-		return "Server Mikhmon-Go tidak punya jalur ke router (jaringan server bermasalah)"
+		return "Server Go-Router tidak punya jalur ke router (jaringan server bermasalah)"
 	case strings.Contains(l, "cannot log in") || strings.Contains(l, "invalid user") || strings.Contains(l, "401") || strings.Contains(l, "unauthorized"):
 		return "Router menolak login API (username/password berubah?)"
 	case strings.Contains(l, "connection reset") || strings.Contains(l, "eof"):
@@ -673,7 +673,7 @@ func (s *Server) alertSave(w http.ResponseWriter, r *http.Request, rt *store.Rou
 	}
 	if r.FormValue("test") == "1" {
 		cfg.Phones = r.FormValue("phones")
-		n, err := s.sendAlert(rt, cfg, "uji", fmt.Sprintf("✅ Uji notifikasi Mikhmon-Go untuk router %s. Jika pesan ini sampai, notifikasi gangguan siap dipakai.", rt.Session))
+		n, err := s.sendAlert(rt, cfg, "uji", fmt.Sprintf("✅ Uji notifikasi Go-Router untuk router %s. Jika pesan ini sampai, notifikasi gangguan siap dipakai.", rt.Session))
 		switch {
 		case len(splitList(cfg.Phones)) == 0:
 			s.flash(r, "Isi dulu nomor WhatsApp penerima.")

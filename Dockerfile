@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-# Image OCI Mikhmon-Go — bisa dipakai Proxmox VE 9.1+ (CT dari image OCI), Docker, atau Podman.
+# Image OCI Go-Router — bisa dipakai Proxmox VE 9.1+ (CT dari image OCI), Docker, atau Podman.
 FROM golang:1-alpine AS build
 RUN apk add --no-cache build-base
 WORKDIR /src
@@ -18,7 +18,7 @@ ENV MG_ADDR=:8080 \
     TZ=Asia/Jakarta
 VOLUME ["/data"]
 EXPOSE 8080 51820/udp
-LABEL org.opencontainers.image.title="Mikhmon-Go" \
+LABEL org.opencontainers.image.title="Go-Router" \
       org.opencontainers.image.description="Panel Hotspot & PPP MikroTik (RouterOS v6/v7)" \
       org.opencontainers.image.source="https://github.com/andieawan/mikhmon-go" \
       org.opencontainers.image.licenses="GPL-2.0-or-later"

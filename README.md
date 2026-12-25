@@ -1,4 +1,6 @@
-# Mikhmon-Go
+# Go-Router
+
+> Sebelumnya bernama **Mikhmon-Go**. Nama repo, binary (`mikhmon-go`), service systemd (`mikhmon-go`) dan image (`ghcr.io/andieawan/mikhmon-go`) sengaja tidak diubah supaya instalasi lama tetap bisa `./update.sh`.
 
 Panel web untuk mengelola **Hotspot & PPP MikroTik** — penulisan ulang [Mikhmon v3](https://github.com/laksa19/mikhmonv3) (Laksamadi Guko) dalam **Go**, dengan dukungan penuh **RouterOS v7**.
 
@@ -26,7 +28,7 @@ Panel web untuk mengelola **Hotspot & PPP MikroTik** — penulisan ulang [Mikhmo
 
 ## Kenapa perlu untuk RouterOS v7?
 
-Mulai RouterOS **7.10**, format tanggal berubah dari `dec/18/2026` menjadi `2026-12-18`. Script on-login Mikhmon v3 memotong tanggal dengan posisi tetap, sehingga **tanggal expired dan laporan penjualan rusak** di v7. Mikhmon-Go membuat script yang membaca kedua format, tetapi **tetap menulis data dengan format lama Mikhmon** (comment `dec/19/2026 15:20:44`, owner laporan `dec2026`) agar tetap kompatibel.
+Mulai RouterOS **7.10**, format tanggal berubah dari `dec/18/2026` menjadi `2026-12-18`. Script on-login Mikhmon v3 memotong tanggal dengan posisi tetap, sehingga **tanggal expired dan laporan penjualan rusak** di v7. Go-Router membuat script yang membaca kedua format, tetapi **tetap menulis data dengan format lama Mikhmon** (comment `dec/19/2026 15:20:44`, owner laporan `dec2026`) agar tetap kompatibel.
 
 ## Instalasi (Ubuntu/Debian — LXC Proxmox, VM, atau server)
 
@@ -86,10 +88,10 @@ Buat user khusus untuk aplikasi (batasi ke IP server):
 
 ## Router tanpa IP publik (WireGuard bawaan)
 
-Mikhmon-Go bisa menjadi server WireGuard sendiri (userspace, tanpa root/modul kernel), jadi router di balik NAT tidak perlu layanan tunnel pihak ketiga.
+Go-Router bisa menjadi server WireGuard sendiri (userspace, tanpa root/modul kernel), jadi router di balik NAT tidak perlu layanan tunnel pihak ketiga.
 
-1. Menu **WireGuard**: isi *Alamat publik* (IP publik/DDNS yang menuju server ini), lalu teruskan **port UDP 51820** (bisa diubah) di router/modem depan ke server Mikhmon-Go.
-2. **Tambah router** → *Jalur koneksi* = **WireGuard Mikhmon-Go**, isi port API, username, password → Save.
+1. Menu **WireGuard**: isi *Alamat publik* (IP publik/DDNS yang menuju server ini), lalu teruskan **port UDP 51820** (bisa diubah) di router/modem depan ke server Go-Router.
+2. **Tambah router** → *Jalur koneksi* = **WireGuard Go-Router**, isi port API, username, password → Save.
 3. Salin script yang muncul ke **Terminal** MikroTik (RouterOS v7). Router membuat interface `wg-mikhmon`, menghubungi server, dan status berubah menjadi *terhubung*.
 
 Script aman dijalankan ulang. Jika `/ip service` api memakai *Available From*, tambahkan subnet terowongan (default `10.66.0.0/24`).

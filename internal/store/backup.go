@@ -102,14 +102,14 @@ func (s *Store) CreateBackup(version string, withWA bool) (string, error) {
 			}
 		}
 	}
-	name := "mikhmon-go-" + time.Now().Format("20060102-150405") + ".zip"
+	name := "go-router-" + time.Now().Format("20060102-150405") + ".zip"
 	part := filepath.Join(dir, name+".part")
 	f, err := os.OpenFile(part, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
 	if err != nil {
 		return "", err
 	}
 	zw := zip.NewWriter(f)
-	meta, _ := json.Marshal(map[string]string{"app": "mikhmon-go", "version": version, "created": time.Now().Format(time.RFC3339)})
+	meta, _ := json.Marshal(map[string]string{"app": "go-router", "version": version, "created": time.Now().Format(time.RFC3339)})
 	w, _ := zw.Create("meta.json")
 	w.Write(meta)
 	for _, n := range []string{"mikhmon.db", "secret.key", "wa.db"} {
@@ -178,7 +178,7 @@ const restoreDir = "restore-pending"
 func StageRestore(dataDir, zipPath string) ([]string, error) {
 	zr, err := zip.OpenReader(zipPath)
 	if err != nil {
-		return nil, errors.New("bukan file backup Mikhmon-Go (.zip) yang valid")
+		return nil, errors.New("bukan file backup Go-Router (.zip) yang valid")
 	}
 	defer zr.Close()
 	stage := filepath.Join(dataDir, restoreDir)
@@ -248,7 +248,7 @@ func validateDB(path string) error {
 	for _, t := range []string{"routers", "admins", "settings"} {
 		var n int
 		if db.QueryRow(`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name=?`, t).Scan(&n); n == 0 {
-			return fmt.Errorf("database di backup bukan milik Mikhmon-Go (tabel %s tidak ada)", t)
+			return fmt.Errorf("database di backup bukan milik Go-Router (tabel %s tidak ada)", t)
 		}
 	}
 	return nil

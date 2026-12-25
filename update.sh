@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Update Mikhmon-Go: git pull + build + backup database + restart.  Jalankan: ./update.sh
+# Update Go-Router: git pull + build + backup database + restart.  Jalankan: ./update.sh
 set -euo pipefail
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 SVC=mikhmon-go

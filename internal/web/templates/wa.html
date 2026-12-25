@@ -4,7 +4,7 @@
   <h3>{{icon "wifi"}} Status WhatsApp</h3>
   {{if eq $s.State "connected"}}
     <p><span class="badge b-lunas">Terhubung</span> <b>+{{$s.Phone}}</b>{{with $s.Name}} · {{.}}{{end}}</p>
-    <p class="muted small">Pesan tagihan & tanda terima dikirim dari nomor ini. Jangan hapus "Mikhmon-Go" dari Perangkat tertaut di HP.</p>
+    <p class="muted small">Pesan tagihan & tanda terima dikirim dari nomor ini. Jangan hapus "Go-Router" dari Perangkat tertaut di HP.</p>
     <form method="post" action="/wa/action" class="row" onsubmit="return confirm('Putuskan WhatsApp dari aplikasi?')"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="logout"><button class="btn danger">{{icon "logout"}}Putuskan</button></form>
   {{else if eq $s.State "qr"}}
     <p class="muted">Buka WhatsApp di HP → <b>Perangkat tertaut</b> → <b>Tautkan perangkat</b>, lalu scan QR ini. QR diperbarui otomatis.</p>
@@ -27,7 +27,7 @@
   <h3>{{icon "check"}} Kirim pesan tes</h3>
   <form method="post" action="/wa/action"><input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="act" value="test">
     <label>Nomor tujuan <input name="phone" placeholder="0812xxxx" required></label>
-    <label>Pesan <textarea name="text" rows="3" required>Tes pesan dari Mikhmon-Go.</textarea></label>
+    <label>Pesan <textarea name="text" rows="3" required>Tes pesan dari Go-Router.</textarea></label>
     <button class="btn" {{if ne $s.State "connected"}}disabled{{end}}>Kirim</button></form>
   <div class="info small" style="margin-top:14px"><b>Penting:</b> fitur ini memakai WhatsApp Web (tidak resmi). Pakai nomor khusus usaha,
     hindari kirim massal ke nomor yang tidak menyimpan kontak Anda. Aplikasi memberi jeda 6–15 detik antar pesan untuk mengurangi risiko diblokir.</div>

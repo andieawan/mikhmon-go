@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Pasang Mikhmon-Go di Ubuntu/Debian (LXC/VM). Jalankan sebagai root dari folder repo:  ./install.sh
+# Pasang Go-Router di Ubuntu/Debian (LXC/VM). Jalankan sebagai root dari folder repo:  ./install.sh
 set -euo pipefail
 APP_DIR="$(cd "$(dirname "$0")" && pwd)"
 SVC=mikhmon-go
@@ -35,7 +35,7 @@ id -u mikhmon >/dev/null 2>&1 || useradd --system --home-dir "$APP_DIR/data" --s
 mkdir -p "$APP_DIR/data" && chown -R mikhmon:mikhmon "$APP_DIR/data" && chmod 700 "$APP_DIR/data"
 
 [ -f /etc/default/$SVC ] || cat > /etc/default/$SVC <<CONF
-# Konfigurasi Mikhmon-Go (ubah lalu: systemctl restart $SVC)
+# Konfigurasi Go-Router (ubah lalu: systemctl restart $SVC)
 MG_ADDR=:8080
 MG_DATA=$APP_DIR/data
 TZ=Asia/Jakarta
@@ -45,7 +45,7 @@ CONF
 
 cat > /etc/systemd/system/$SVC.service <<UNIT
 [Unit]
-Description=Mikhmon-Go (MikroTik Hotspot Monitor)
+Description=Go-Router (panel Hotspot & PPPoE MikroTik)
 After=network-online.target
 Wants=network-online.target
 
