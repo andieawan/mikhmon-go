@@ -33,7 +33,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.13.1"
+const Version = "0.13.2"
 
 type Server struct {
 	// status kerja latar belakang
@@ -614,6 +614,7 @@ func (s *Server) Handler() http.Handler {
 	r("GET /ppp/profiles", s.pppProfiles)
 	r("POST /ppp/profiles/save", s.pppProfileSave)
 	r("POST /ppp/profiles/remove", s.pppProfileRemove)
+	r("GET /ppp/test", s.pppTestPage)
 	r("GET /ppp/active", s.pppActive)
 	r("POST /ppp/active/remove", s.pppActiveRemove)
 	r("GET /ppp/inactive", s.pppInactive)

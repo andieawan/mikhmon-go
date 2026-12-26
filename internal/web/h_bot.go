@@ -41,6 +41,7 @@ const botAdminMenu = `🤖 *Go-Router — perintah admin*
 • *nonaktif <nama>* / *aktifkan <nama>*
 • *password <nama> <baru>* — ganti password
 • *isolir <nama>* / *buka <nama>* — isolir manual
+• *tes <nama>* — cek koneksi (online, ping, trafik)
 • *kuota [nama]* — pemakaian bulan ini
 • *hapus <nama>* — hapus secret (perlu konfirmasi)
 *Router*

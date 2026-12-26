@@ -150,3 +150,12 @@ document.addEventListener('DOMContentLoaded',()=>{
       if(j.sample){const p=document.createElement('div');p.className='muted';p.style.whiteSpace='pre-wrap';p.textContent='Contoh: '+j.sample;out.append(p)}}catch(e){out.textContent='Gagal memeriksa penerima.'}});
   const st=document.getElementById('bcstat');if(st&&st.dataset.run){const t=setInterval(async()=>{try{const j=await(await fetch(st.dataset.url)).json();
     st.textContent='Broadcast '+j.Started+': '+j.Sent+' terkirim, '+j.Failed+' gagal dari '+j.Total+(j.Running?' — sedang berjalan…':' — selesai '+j.Done);if(!j.Running)clearInterval(t)}catch(e){}},4000)}})();
+
+// tes koneksi PPPoE: trafik langsung (rx router = upload pelanggan, tx router = download pelanggan)
+(function(){const box=document.getElementById('livetest');if(!box)return;
+  const dn=document.getElementById('lt-down'),up=document.getElementById('lt-up'),dm=document.getElementById('lt-dmax'),um=document.getElementById('lt-umax'),again=document.getElementById('lt-again');
+  let t,n,maxD=0,maxU=0;
+  function run(){n=0;again.hidden=true;clearInterval(t);t=setInterval(async()=>{if(++n>120){clearInterval(t);again.hidden=false;return}
+    try{const j=await(await fetch(box.dataset.url,{cache:'no-store'})).json();if(j.error)return;
+      maxD=Math.max(maxD,j.tx);maxU=Math.max(maxU,j.rx);dn.textContent=fmtBps(j.tx);up.textContent=fmtBps(j.rx);dm.textContent=fmtBps(maxD);um.textContent=fmtBps(maxU)}catch(e){}},1000)}
+  again.addEventListener('click',run);run()})();

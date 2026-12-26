@@ -1083,6 +1083,7 @@ type tableData struct {
 	Def       tableDef
 	Rows      []ros.Item
 	RemoveURL string
+	TestURL   string // bila diisi: tombol "Tes" per baris (…?name=<kolom name>)
 }
 
 func (s *Server) hotspotTable(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {

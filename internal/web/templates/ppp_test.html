@@ -1,0 +1,32 @@
+{{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}
+<form class="card row" method="get" action="{{$r}}/ppp/test">
+  <input name="name" list="secrets" value="{{$d.Name}}" placeholder="username PPPoE" required autocomplete="off" style="flex:1;min-width:180px">
+  <datalist id="secrets">{{range $d.Secrets}}<option value="{{.}}">{{end}}</datalist>
+  <button class="btn primary">{{icon "activity"}}Tes koneksi</button>
+</form>
+{{with $d.T}}
+<div class="card" style="border-color:{{if eq .Level "ok"}}var(--ok){{else if eq .Level "warn"}}#f0a020{{else}}var(--bad){{end}}">
+  <h3 style="margin:0 0 6px">{{if eq .Level "ok"}}🟢{{else if eq .Level "warn"}}🟡{{else}}🔴{{end}} {{.Name}} — {{.Verdict}}</h3>
+  {{if .Found}}<div class="frow"><span class="muted">Paket</span><span>{{.Profile}}{{with .Limit}} · limit {{.}} <span class="muted small">(upload/download)</span>{{end}}</span></div>{{end}}
+  {{with .Comment}}<div class="frow"><span class="muted">Catatan</span><span>{{.}}</span></div>{{end}}
+  {{if .Online}}
+  {{if .Address}}<div class="frow"><span class="muted">IP / Caller ID</span><span>{{.Address}}{{with .CallerID}} · {{.}}{{end}}</span></div>{{end}}
+  {{with .Uptime}}<div class="frow"><span class="muted">Lama tersambung</span><span>{{.}}</span></div>{{end}}
+  {{if .Sent}}<div class="frow"><span class="muted">Ping ({{.Sent}}×)</span><span>{{.Received}} dibalas · hilang {{.Loss}}%{{if .Avg}} · min {{.Min}} / rata-rata {{.Avg}} / maks {{.Max}}{{end}}</span></div>{{end}}
+  {{end}}
+  {{if .Hints}}<ul class="small" style="margin:10px 0 0">{{range .Hints}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  <div class="row" style="margin-top:10px"><a class="btn sm" href="{{$r}}/ppp/test?name={{.Name}}">{{icon "refresh"}}Tes lagi</a>{{if .Online}}<a class="btn sm" href="{{$r}}/ppp/secrets">Secrets</a>{{end}}</div>
+</div>
+{{if .Online}}
+<div class="card" id="livetest" data-url="{{$r}}/api/traffic?iface={{.Iface}}">
+  <h3>{{icon "trending"}} Trafik langsung pelanggan</h3>
+  <div class="grid" style="grid-template-columns:1fr 1fr;gap:12px">
+    <div><div class="muted small">↓ Download pelanggan</div><div id="lt-down" style="font-size:28px;font-weight:800">—</div><div class="muted small">puncak <span id="lt-dmax">0</span></div></div>
+    <div><div class="muted small">↑ Upload pelanggan</div><div id="lt-up" style="font-size:28px;font-weight:800">—</div><div class="muted small">puncak <span id="lt-umax">0</span></div></div>
+  </div>
+  <p class="muted small" style="margin-top:10px">Diperbarui tiap 1 detik selama 2 menit. Minta pelanggan menjalankan speedtest sekarang — puncak download/upload menunjukkan kecepatan yang benar-benar sampai ke pelanggan.</p>
+  <button type="button" class="btn sm" id="lt-again" hidden>Pantau lagi</button>
+</div>
+{{end}}
+{{end}}
+{{end}}

@@ -134,7 +134,7 @@ func (s *Server) pppActive(w http.ResponseWriter, r *http.Request, rt *store.Rou
 		return
 	}
 	s.render(w, r, "table", &Page{Title: "PPP Aktif", Router: rt, Active: "ppp-active",
-		Data: tableData{Def: pppActiveDef, Rows: rows, RemoveURL: rpath(rt, "/ppp/active/remove")}})
+		Data: tableData{Def: pppActiveDef, Rows: rows, RemoveURL: rpath(rt, "/ppp/active/remove"), TestURL: rpath(rt, "/ppp/test")}})
 }
 
 func (s *Server) pppActiveRemove(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
@@ -164,7 +164,7 @@ func (s *Server) pppInactive(w http.ResponseWriter, r *http.Request, rt *store.R
 	}
 	def := tableDef{"PPP Tidak Aktif", "/ppp/secret", []string{"name", "service", "profile", "last-logged-out", "last-caller-id", "disabled", "comment"},
 		[]string{"Nama", "Service", "Profile", "Terakhir Logout", "Caller ID Terakhir", "Nonaktif", "Comment"}, false, nil}
-	s.render(w, r, "table", &Page{Title: "PPP Tidak Aktif", Router: rt, Active: "ppp-inactive", Data: tableData{Def: def, Rows: rows}})
+	s.render(w, r, "table", &Page{Title: "PPP Tidak Aktif", Router: rt, Active: "ppp-inactive", Data: tableData{Def: def, Rows: rows, TestURL: rpath(rt, "/ppp/test")}})
 }
 
 // ---------- laporan penjualan ----------

@@ -109,6 +109,10 @@ func (f *fakeRouter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+		if path == "/ping" {
+			fmt.Fprint(w, `[{"seq":"0","sent":"1","received":"1","packet-loss":"0"},{"seq":"1","sent":"2","received":"1","packet-loss":"50","min-rtt":"2ms100us","avg-rtt":"3ms","max-rtt":"4ms"}]`)
+			return
+		}
 		if path == "/interface/monitor-traffic" {
 			fmt.Fprint(w, `[{"rx-bits-per-second":"1000","tx-bits-per-second":"2000"}]`)
 			return

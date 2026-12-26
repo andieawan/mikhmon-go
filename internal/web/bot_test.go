@@ -455,3 +455,38 @@ func TestBotPPPCommands(t *testing.T) {
 	check("hapus budi ya", "Balas *hapus budi ya*") // konfirmasi tanpa permintaan sebelumnya tidak berlaku
 	check("kuota", "Belum ada data")
 }
+
+func TestPPPTest(t *testing.T) {
+	fake := newFake()
+	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}, {".id": "*2", "name": "siti", "profile": "10M", "disabled": "true", "last-logged-out": "dec/25/2026 21:00:00"}}
+	fake.tables["/ppp/active"] = []map[string]any{{".id": "*a", "name": "budi", "address": "10.0.0.2", "uptime": "1h", "caller-id": "AA:BB"}}
+	fake.tables["/queue/simple"] = []map[string]any{{".id": "*q", "name": "<pppoe-budi>", "max-limit": "5M/10M"}}
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true})
+	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000"})
+	app, _ := New(st)
+	app.SetMessenger(&fakeWA{})
+	rt, _ := st.Router(1)
+	c, release, _ := app.pool.acquire(rt)
+	r := app.runPPPTest(rt, c, "budi", 2)
+	off := app.runPPPTest(rt, c, "siti", 2)
+	none := app.runPPPTest(rt, c, "zz", 2)
+	release()
+	if !r.Online || r.Loss != 50 || r.Level != "bad" || r.Limit != "5M/10M" || r.AvgMs != 3 || r.TxBps != 2000 {
+		t.Fatalf("budi: %+v", r)
+	}
+	if off.Online || off.Level != "bad" || !strings.Contains(strings.Join(off.Hints, " "), "nonaktif") {
+		t.Fatalf("siti: %+v", off)
+	}
+	if none.Found {
+		t.Fatal("zz harus tidak ditemukan")
+	}
+	if got := app.handleBot("62899000", "tes budi"); !strings.Contains(got, "hilang 50%") || !strings.Contains(got, "↓ 2 Kbps") {
+		t.Fatalf("bot: %q", got)
+	}
+}

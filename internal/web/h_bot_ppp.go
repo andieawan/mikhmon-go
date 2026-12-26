@@ -197,6 +197,12 @@ func (s *Server) botPPPCmd(from string, rt *store.Router, c ros.Client, cmd stri
 		}
 		return "✅ Isolir *" + args[0] + "* dibuka.", true
 
+	case "tes", "test", "ping", "speedtest":
+		if m, ok := need(1, "tes budi"); ok {
+			return m, true
+		}
+		return s.botPPPTest(rt, c, args[0]), true
+
 	case "kuota", "pemakaian":
 		now := s.rnow(rt, c)
 		month := now.Format("2006-01")
