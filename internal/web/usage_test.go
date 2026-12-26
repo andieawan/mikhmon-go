@@ -26,7 +26,7 @@ func TestUsageSampling(t *testing.T) {
 	app.sampleUsage(rt) // +50 up, +2000 down
 	set("*B", 10, 400)
 	app.sampleUsage(rt) // sesi baru: +10, +400
-	app2, _ := New(st) // aplikasi diupdate/restart: penghitung terakhir diambil dari database
+	app2, _ := New(st)  // aplikasi diupdate/restart: penghitung terakhir diambil dari database
 	set("*B", 30, 500)
 	app2.sampleUsage(rt) // +20, +100
 	u := st.UsageMonth(rt.ID, "2026-12")

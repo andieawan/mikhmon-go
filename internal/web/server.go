@@ -34,7 +34,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.14.3"
+const Version = "0.15.0"
 
 type Server struct {
 	// status kerja latar belakang
@@ -102,6 +102,7 @@ func New(st *store.Store) (*Server, error) {
 		go s.archiveWorker()
 		go s.backupWorker()
 		go s.usageWorker()
+		go s.vaultWorker()
 	}
 	return s, nil
 }
@@ -626,6 +627,8 @@ func (s *Server) Handler() http.Handler {
 	r("POST /ppp/active/remove", s.pppActiveRemove)
 	r("GET /ppp/inactive", s.pppInactive)
 
+	r("GET /vault", s.vaultPage)
+	r("POST /vault", s.vaultPost)
 	r("GET /apps", s.appsPage)
 	r("POST /apps", s.appsInstall)
 	mux.HandleFunc("GET /r/{rid}/usage", s.withRouterOpt(s.usagePage, false))
