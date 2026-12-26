@@ -2,6 +2,9 @@ package web
 
 import (
 	"fmt"
+	"io"
+	"net/http"
+	"net/http/cookiejar"
 	"net/http/httptest"
 	"net/url"
 	"strconv"
@@ -78,5 +81,34 @@ func TestAppStats(t *testing.T) {
 	release()
 	if len(fake.tables["/ip/firewall/mangle"]) != 1 {
 		t.Fatalf("sisa mangle: %v", fake.tables["/ip/firewall/mangle"])
+	}
+}
+
+func TestAppsPageEmpty(t *testing.T) {
+	fake := newFake()
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	st.CreateAdmin("admin", "rahasia123")
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true})
+	app, _ := New(st)
+	ts := httptest.NewServer(app.Handler())
+	defer ts.Close()
+	jar, _ := cookiejar.New(nil)
+	cl := &http.Client{Jar: jar}
+	cl.PostForm(ts.URL+"/login", url.Values{"username": {"admin"}, "password": {"rahasia123"}})
+	resp, err := cl.Get(ts.URL + "/r/1/apps")
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, _ := io.ReadAll(resp.Body)
+	// halaman harus lengkap walau belum ada data (dulu berhenti di kartu ringkasan)
+	for _, want := range []string{"Pasang sekarang", "Belum ada data", "Rata-rata trafik per jam", "</html>"} {
+		if !strings.Contains(string(b), want) {
+			t.Fatalf("tidak ada %q", want)
+		}
 	}
 }

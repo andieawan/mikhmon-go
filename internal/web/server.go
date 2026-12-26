@@ -2,6 +2,7 @@
 package web
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/rand"
@@ -33,7 +34,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.13.2"
+const Version = "0.13.3"
 
 type Server struct {
 	// status kerja latar belakang
@@ -408,10 +409,15 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p *
 			}
 		}
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if err := t.ExecuteTemplate(w, "layout.html", p); err != nil {
+	// dirender ke buffer dulu: galat template tidak lagi menghasilkan halaman terpotong tanpa keterangan
+	var buf bytes.Buffer
+	if err := t.ExecuteTemplate(&buf, "layout.html", p); err != nil {
 		log.Printf("render %s: %v", name, err)
+		http.Error(w, "Halaman gagal ditampilkan: "+err.Error()+"\nLaporkan pesan ini ke pengembang.", http.StatusInternalServerError)
+		return
 	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	buf.WriteTo(w)
 }
 
 func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, rt *store.Router, err error) {

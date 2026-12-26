@@ -10,7 +10,7 @@
   <div class="tile blue"><b>{{bytes $d.Total}}</b>Total terhitung {{$d.Month}}</div>
   <div class="tile red"><b>{{if ge $d.Busy 0}}{{printf "%02d" $d.Busy}}.00{{else}}—{{end}}</b>Jam tersibuk<small>{{printf "%.1f" $d.BusyMbps}} Mbps rata-rata</small></div>
   <div class="tile yellow"><b>{{printf "%.2f" $d.PerCust}} Mbps</b>Per pelanggan saat jam sibuk<small>dibagi {{$d.Active}} pelanggan aktif</small></div>
-  <div class="tile green"><b>{{with index $d.Rows 0}}{{.Name}}{{else}}—{{end}}</b>Paling banyak dipakai</div>
+  <div class="tile green"><b>{{if $d.Rows}}{{(index $d.Rows 0).Name}}{{else}}—{{end}}</b>Paling banyak dipakai</div>
 </div>
 <div class="cols astart">
 <div class="card"><h3>Pemakaian per kategori — {{$d.Month}}</h3>
