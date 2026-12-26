@@ -27,6 +27,7 @@ import (
 type Peer struct {
 	PublicKey string // base64
 	IP        netip.Addr
+	Endpoint  string // ip:port terakhir yang diketahui (opsional) — agar server bisa memulai handshake setelah restart
 }
 
 // Config server.
@@ -40,11 +41,12 @@ type Config struct {
 func (c Config) ServerIP() netip.Addr { return c.Subnet.Masked().Addr().Next() }
 
 type Manager struct {
-	mu   sync.Mutex
-	cfg  Config
-	dev  *device.Device
-	tnet *netstack.Net
-	err  error
+	mu    sync.Mutex
+	cfg   Config
+	dev   *device.Device
+	tnet  *netstack.Net
+	err   error
+	peers map[string]netip.Addr // public key hex -> IP yang sedang terpasang
 }
 
 func New() *Manager { return &Manager{} }
@@ -57,7 +59,7 @@ func (m *Manager) Apply(cfg Config, peers []Peer) error {
 	defer m.mu.Unlock()
 	if m.dev != nil && (cfg != m.cfg) {
 		m.dev.Close()
-		m.dev, m.tnet = nil, nil
+		m.dev, m.tnet, m.peers = nil, nil, nil
 	}
 	if m.dev == nil {
 		tun, tnet, err := netstack.CreateNetTUN([]netip.Addr{cfg.ServerIP()}, nil, 1360) // aman untuk jalur L2TP/PPPoE (MTU luar ≥1420)
@@ -82,20 +84,47 @@ func (m *Manager) Apply(cfg Config, peers []Peer) error {
 			m.err = err
 			return err
 		}
-		m.dev, m.tnet, m.cfg = dev, tnet, cfg
+		m.dev, m.tnet, m.cfg, m.peers = dev, tnet, cfg, map[string]netip.Addr{}
+	}
+	// Perbarui peer secara bertahap (bukan replace_peers): peer yang tidak berubah tetap
+	// memegang sesi & endpoint-nya, jadi menyimpan pengaturan router tidak memutus terowongan.
+	want := map[string]Peer{}
+	for _, p := range peers {
+		if pub, err := keyHex(p.PublicKey); err == nil {
+			want[pub] = p
+		}
 	}
 	var b strings.Builder
-	b.WriteString("replace_peers=true\n")
-	for _, p := range peers {
-		pub, err := keyHex(p.PublicKey)
-		if err != nil {
+	for pub := range m.peers {
+		if _, ok := want[pub]; !ok {
+			fmt.Fprintf(&b, "public_key=%s\nremove=true\n", pub)
+		}
+	}
+	for pub, p := range want {
+		old, had := m.peers[pub]
+		if had && old == p.IP {
 			continue
 		}
-		fmt.Fprintf(&b, "public_key=%s\nallowed_ip=%s/32\npersistent_keepalive_interval=25\n", pub, p.IP)
+		fmt.Fprintf(&b, "public_key=%s\nreplace_allowed_ips=true\nallowed_ip=%s/32\npersistent_keepalive_interval=25\n", pub, p.IP)
+		if !had && p.Endpoint != "" {
+			if ap, err := netip.ParseAddrPort(p.Endpoint); err == nil {
+				fmt.Fprintf(&b, "endpoint=%s\n", ap)
+			}
+		}
 	}
-	if err := m.dev.IpcSet(b.String()); err != nil {
-		m.err = err
-		return err
+	if b.Len() > 0 {
+		if err := m.dev.IpcSet(b.String()); err != nil {
+			m.err = err
+			return err
+		}
+	}
+	for pub := range m.peers {
+		if _, ok := want[pub]; !ok {
+			delete(m.peers, pub)
+		}
+	}
+	for pub, p := range want {
+		m.peers[pub] = p.IP
 	}
 	m.err = nil
 	return nil
@@ -106,7 +135,7 @@ func (m *Manager) Stop() {
 	defer m.mu.Unlock()
 	if m.dev != nil {
 		m.dev.Close()
-		m.dev, m.tnet = nil, nil
+		m.dev, m.tnet, m.peers = nil, nil, nil
 	}
 }
 

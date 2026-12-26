@@ -62,7 +62,7 @@ func (s *Server) wgSync() error {
 		if err != nil || err2 != nil {
 			continue
 		}
-		peers = append(peers, wgs.Peer{PublicKey: pub, IP: ip})
+		peers = append(peers, wgs.Peer{PublicKey: pub, IP: ip, Endpoint: s.st.Setting("wg_ep:"+pub, "")})
 	}
 	if len(peers) == 0 {
 		s.wg.Stop()
@@ -74,6 +74,21 @@ func (s *Server) wgSync() error {
 		log.Printf("wireguard: %v", err)
 	}
 	return err
+}
+
+// wgWatch menyimpan endpoint terakhir tiap router, supaya setelah Go-Router restart
+// server bisa langsung memulai handshake tanpa menunggu router mencoba ulang (±2 menit).
+func (s *Server) wgWatch() {
+	last := map[string]string{}
+	for range time.Tick(time.Minute) {
+		for pub, st := range s.wg.Stats() {
+			if st.Endpoint != "" && last[pub] != st.Endpoint {
+				if s.st.SetSetting("wg_ep:"+pub, st.Endpoint) == nil {
+					last[pub] = st.Endpoint
+				}
+			}
+		}
+	}
 }
 
 // wgAssign memberi router alamat & key terowongan (dipertahankan bila sudah punya).

@@ -85,6 +85,24 @@ func TestTunnelEndToEnd(t *testing.T) {
 	if st.Handshake.IsZero() || st.RX == 0 {
 		t.Fatalf("statistik peer kosong: %+v", st)
 	}
+	// menambah router lain tidak boleh memutus sesi router yang sudah tersambung
+	_, opub, _ := GenKey()
+	if err := m.Apply(cfg, []Peer{{PublicKey: rpub, IP: rip}, {PublicKey: opub, IP: netip.MustParseAddr("10.66.0.3"), Endpoint: "127.0.0.1:9"}}); err != nil {
+		t.Fatal(err)
+	}
+	after := m.Stats()
+	if a := after[rpub]; a.Endpoint == "" || !a.Handshake.Equal(st.Handshake) {
+		t.Fatalf("sesi peer lama hilang setelah Apply: %+v (sebelum %+v)", a, st)
+	}
+	if after[opub].Endpoint != "127.0.0.1:9" {
+		t.Fatalf("endpoint tersimpan tidak dipasang: %+v", after[opub])
+	}
+	if err := m.Apply(cfg, []Peer{{PublicKey: opub, IP: netip.MustParseAddr("10.66.0.3")}}); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := m.Stats()[rpub]; ok {
+		t.Fatal("peer yang dihapus masih ada")
+	}
 }
 
 func TestKeys(t *testing.T) {

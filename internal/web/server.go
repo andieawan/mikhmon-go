@@ -34,7 +34,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.15.6"
+const Version = "0.15.7"
 
 type Server struct {
 	// status kerja latar belakang
@@ -103,6 +103,7 @@ func New(st *store.Store) (*Server, error) {
 		go s.backupWorker()
 		go s.usageWorker()
 		go s.vaultWorker()
+		go s.wgWatch()
 	}
 	return s, nil
 }
