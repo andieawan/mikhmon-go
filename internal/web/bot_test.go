@@ -17,15 +17,8 @@ func TestBotCommands(t *testing.T) {
 	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}, {".id": "*2", "name": "siti", "profile": "10M"}}
 	fake.tables["/ppp/active"] = []map[string]any{{".id": "*a", "name": "budi", "uptime": "2h", "address": "10.0.0.2"}}
 	fake.tables["/ip/hotspot/user/profile"] = []map[string]any{{".id": "*p", "name": "Rp1000", "on-login": `:put (",rem,1000,1d,1000,,Disable,")`}}
-	rsrv := httptest.NewTLSServer(fake)
-	defer rsrv.Close()
-	ru, _ := url.Parse(rsrv.URL)
-	st, _ := store.Open(t.TempDir())
-	var port int
-	fmt.Sscan(ru.Port(), &port)
-	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp", DNSName: "rzk.biz.id"})
+	st, app, _ := newRouterEnv(t, fake, func(r *store.Router) { r.DNSName = "rzk.biz.id" })
 	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "budi", Fee: 150000, DueDay: 25, Phone: "0812-111", Note: "Pak Budi", Active: true})
-	app, _ := New(st)
 	app.SetMessenger(&fakeWA{})
 
 	if got := app.handleBot("62899", "status"); got != "" {
@@ -107,16 +100,9 @@ func TestPrepayment(t *testing.T) {
 func TestBotPrepay(t *testing.T) {
 	fake := newFake()
 	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}}
-	rsrv := httptest.NewTLSServer(fake)
-	defer rsrv.Close()
-	ru, _ := url.Parse(rsrv.URL)
-	st, _ := store.Open(t.TempDir())
-	var port int
-	fmt.Sscan(ru.Port(), &port)
-	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp"})
+	st, app, _ := newRouterEnv(t, fake)
 	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "budi", Fee: 100000, DueDay: 10, Active: true})
 	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000"})
-	app, _ := New(st)
 	app.SetMessenger(&fakeWA{})
 	steps := [][2]string{
 		{"bayar budi", "Desember 2026 sebesar Rp 100.000"},
@@ -214,23 +200,15 @@ func TestDeferWeb(t *testing.T) {
 func TestDeferLimitIsolate(t *testing.T) {
 	fake := newFake() // jam router 2026-12-18
 	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}}
-	rsrv := httptest.NewTLSServer(fake)
-	defer rsrv.Close()
-	ru, _ := url.Parse(rsrv.URL)
-	st, _ := store.Open(t.TempDir())
-	var port int
-	fmt.Sscan(ru.Port(), &port)
-	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp"})
+	st, app, rt := newRouterEnv(t, fake)
 	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "budi", Fee: 100000, DueDay: 10, Active: true})
 	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000"})
 	st.AddDeferral(1, "budi", "2026-10", "")
 	st.AddDeferral(1, "budi", "2026-11", "")
-	app, _ := New(st)
 	app.SetMessenger(&fakeWA{})
 	if got := app.handleBot("62899000", "tunda budi"); !strings.Contains(got, "batas maksimal") || !strings.Contains(got, "Rp 300.000") {
 		t.Fatalf("tunda ke-3 harus ditolak: %q", got)
 	}
-	rt, _ := st.Router(1)
 	c, rel, err := app.pool.acquire(rt)
 	if err != nil {
 		t.Fatal(err)
@@ -386,15 +364,8 @@ func TestBotPPPCommands(t *testing.T) {
 	fake.tables["/ppp/profile"] = []map[string]any{{".id": "*p1", "name": "10M", "rate-limit": "10M/10M"}, {".id": "*p2", "name": "20M"}, {".id": "*p3", "name": "isolir"}}
 	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M", "password": "lama"}}
 	fake.tables["/ppp/active"] = []map[string]any{{".id": "*a", "name": "budi"}}
-	rsrv := httptest.NewTLSServer(fake)
-	defer rsrv.Close()
-	ru, _ := url.Parse(rsrv.URL)
-	st, _ := store.Open(t.TempDir())
-	var port int
-	fmt.Sscan(ru.Port(), &port)
-	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp"})
+	st, app, _ := newRouterEnv(t, fake)
 	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000"})
-	app, _ := New(st)
 	app.SetMessenger(&fakeWA{})
 	admin := "62899000"
 	check := func(msg, want string) {
@@ -461,17 +432,9 @@ func TestPPPTest(t *testing.T) {
 	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M"}, {".id": "*2", "name": "siti", "profile": "10M", "disabled": "true", "last-logged-out": "dec/25/2026 21:00:00"}}
 	fake.tables["/ppp/active"] = []map[string]any{{".id": "*a", "name": "budi", "address": "10.0.0.2", "uptime": "1h", "caller-id": "AA:BB"}}
 	fake.tables["/queue/simple"] = []map[string]any{{".id": "*q", "name": "<pppoe-budi>", "max-limit": "5M/10M"}}
-	rsrv := httptest.NewTLSServer(fake)
-	defer rsrv.Close()
-	ru, _ := url.Parse(rsrv.URL)
-	st, _ := store.Open(t.TempDir())
-	var port int
-	fmt.Sscan(ru.Port(), &port)
-	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true})
+	st, app, rt := newRouterEnv(t, fake)
 	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000"})
-	app, _ := New(st)
 	app.SetMessenger(&fakeWA{})
-	rt, _ := st.Router(1)
 	c, release, _ := app.pool.acquire(rt)
 	r := app.runPPPTest(rt, c, "budi", 2)
 	off := app.runPPPTest(rt, c, "siti", 2)

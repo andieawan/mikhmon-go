@@ -249,15 +249,8 @@ func (s *Server) sampleAppsWith(rt *store.Router, c ros.Client) {
 		deltas[cat.Key] = d
 		sum += d
 	}
-	if _, ok := cur["total"]; ok {
-		if other := delta("total") - sum; other > 0 {
-			deltas[appOther] = other
-		}
-	} else if _, old := cur[appOther]; old { // aturan versi lama (connection-mark)
-		for _, cat := range appCats {
-			deltas[cat.Key] += delta(cat.Key)
-		}
-		deltas[appOther] = delta(appOther)
+	if other := delta("total") - sum; other > 0 {
+		deltas[appOther] = other
 	}
 	if err := s.st.AddAppBytes(rt.ID, now.Format("2006-01-02 15"), deltas); err != nil {
 		log.Printf("statistik aplikasi %s: %v", rt.Session, err)
@@ -265,10 +258,10 @@ func (s *Server) sampleAppsWith(rt *store.Router, c ros.Client) {
 }
 
 type appRow struct {
-	Key, Name string
-	Bytes     int64
-	Pct       float64
-	PeakMbps  float64 // rata-rata Mbps pada jam tersibuk
+	Name     string
+	Bytes    int64
+	Pct      float64
+	PeakMbps float64 // rata-rata Mbps pada jam tersibuk
 }
 
 func jsonString(v any) (string, error) {
@@ -320,7 +313,7 @@ func (s *Server) appsPage(w http.ResponseWriter, r *http.Request, rt *store.Rout
 	}
 	var list []appRow
 	for cat, b := range byCat {
-		row := appRow{Key: cat, Name: appCatName(cat), Bytes: b}
+		row := appRow{Name: appCatName(cat), Bytes: b}
 		if total > 0 {
 			row.Pct = 100 * float64(b) / float64(total)
 		}

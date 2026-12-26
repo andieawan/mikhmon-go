@@ -494,8 +494,10 @@ func (s *Server) sendCust(rt *store.Router, tpl string, secrets []string, kind s
 // Koneksi router dilepas sebelum mengirim WA (pengiriman diberi jeda 6–15 detik per pesan).
 func (s *Server) checkAlerts(rt *store.Router, now time.Time) {
 	cfg := s.st.AlertConfig(rt.ID)
-	if !cfg.Enabled {
-		return
+	notify := cfg.Enabled
+	if !notify {
+		// notifikasi WA dimatikan: pemantauan tetap jalan supaya riwayat Gangguan Internet terisi
+		cfg.PPPoE, cfg.Daily = true, false
 	}
 	m := s.monState(rt.ID)
 	ob, c, release := s.observe(rt, cfg)
@@ -509,6 +511,12 @@ func (s *Server) checkAlerts(rt *store.Router, now time.Time) {
 	quiet := inQuiet(local.Hour(), cfg.QuietFrom, cfg.QuietTo)
 	msgs := m.step(local, rt.Session, cfg, ob, quiet)
 	s.saveIncidents(rt, m)
+	if !notify {
+		if release != nil {
+			release()
+		}
+		return
+	}
 	// ringkasan harian disusun selagi koneksi masih dipegang
 	dailyKey, daily := fmt.Sprintf("alert_daily:%d", rt.ID), ""
 	if c != nil && cfg.Daily && local.Hour() == cfg.DailyHour && s.st.Setting(dailyKey, "") != local.Format("2006-01-02") {

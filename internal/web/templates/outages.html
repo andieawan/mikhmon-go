@@ -1,5 +1,5 @@
 {{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}
-{{if not $d.Enabled}}<div class="info">Pencatatan gangguan berjalan bersama <a href="{{$r}}/alerts">Notifikasi Gangguan</a>, yang saat ini <b>belum aktif</b>. Aktifkan dulu supaya gangguan tercatat di sini (pesan WA boleh dimatikan per jenisnya).</div>{{end}}
+{{if not $d.Enabled}}<div class="info small">Gangguan tetap dicatat di sini walau <a href="{{$r}}/alerts">Notifikasi Gangguan</a> (pesan WA) belum diaktifkan.</div>{{end}}
 {{if $d.Ongoing}}<div class="card" style="border-color:#e5484d">
   <h3 style="margin:0 0 8px;color:#e5484d">{{icon "bell"}} Sedang terjadi ({{len $d.Ongoing}})</h3>
   {{range $d.Ongoing}}<div class="frow"><span><b>{{.KindName}}</b> · {{.Target}}</span><span>sejak {{.StartStr}} ({{.Dur}}) <span class="muted small">— {{.Cause}}</span></span></div>{{end}}

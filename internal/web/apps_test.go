@@ -2,30 +2,16 @@ package web
 
 import (
 	"fmt"
-	"io"
-	"net/http"
-	"net/http/cookiejar"
-	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
 	"testing"
-
-	"mikhmon-go/internal/store"
 )
 
 func TestAppStats(t *testing.T) {
 	fake := newFake()
 	fake.tables["/ip/firewall/mangle"] = []map[string]any{{".id": "*X", "comment": "milik user", "chain": "prerouting"}}
-	rsrv := httptest.NewTLSServer(fake)
-	defer rsrv.Close()
-	ru, _ := url.Parse(rsrv.URL)
-	st, _ := store.Open(t.TempDir())
-	var port int
-	fmt.Sscan(ru.Port(), &port)
-	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true})
-	app, _ := New(st)
-	rt, _ := st.Router(1)
+	st, app, rt := newRouterEnv(t, fake)
 	c, release, err := app.pool.acquire(rt)
 	if err != nil {
 		t.Fatal(err)
@@ -89,29 +75,11 @@ func TestAppStats(t *testing.T) {
 }
 
 func TestAppsPageEmpty(t *testing.T) {
-	fake := newFake()
-	rsrv := httptest.NewTLSServer(fake)
-	defer rsrv.Close()
-	ru, _ := url.Parse(rsrv.URL)
-	st, _ := store.Open(t.TempDir())
-	st.CreateAdmin("admin", "rahasia123")
-	var port int
-	fmt.Sscan(ru.Port(), &port)
-	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true})
-	app, _ := New(st)
-	ts := httptest.NewServer(app.Handler())
-	defer ts.Close()
-	jar, _ := cookiejar.New(nil)
-	cl := &http.Client{Jar: jar}
-	cl.PostForm(ts.URL+"/login", url.Values{"username": {"admin"}, "password": {"rahasia123"}})
-	resp, err := cl.Get(ts.URL + "/r/1/apps")
-	if err != nil {
-		t.Fatal(err)
-	}
-	b, _ := io.ReadAll(resp.Body)
+	st, app, _ := newRouterEnv(t, newFake())
+	page := newWebClient(t, st, app).get("/r/1/apps")
 	// halaman harus lengkap walau belum ada data (dulu berhenti di kartu ringkasan)
 	for _, want := range []string{"Pasang sekarang", "Belum ada data", "Rata-rata trafik per jam", "</html>"} {
-		if !strings.Contains(string(b), want) {
+		if !strings.Contains(page, want) {
 			t.Fatalf("tidak ada %q", want)
 		}
 	}
@@ -121,26 +89,12 @@ func TestQuicToggle(t *testing.T) {
 	fake := newFake()
 	fake.tables["/ip/firewall/filter"] = []map[string]any{{".id": "*F1", "chain": "forward", "action": "accept", "comment": "milik user"}}
 	fake.tables["/ip/firewall/mangle"] = []map[string]any{}
-	rsrv := httptest.NewTLSServer(fake)
-	defer rsrv.Close()
-	ru, _ := url.Parse(rsrv.URL)
-	st, _ := store.Open(t.TempDir())
-	st.CreateAdmin("admin", "rahasia123")
-	var port int
-	fmt.Sscan(ru.Port(), &port)
-	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true})
-	app, _ := New(st)
-	ts := httptest.NewServer(app.Handler())
-	defer ts.Close()
-	jar, _ := cookiejar.New(nil)
-	cl := &http.Client{Jar: jar}
-	cl.PostForm(ts.URL+"/login", url.Values{"username": {"admin"}, "password": {"rahasia123"}})
-	resp, _ := cl.Get(ts.URL + "/r/1/apps")
-	b, _ := io.ReadAll(resp.Body)
-	csrf := csrfRe.FindStringSubmatch(string(b))[1]
-	cl.PostForm(ts.URL+"/r/1/apps", url.Values{"csrf": {csrf}}) // pasang
-	cl.PostForm(ts.URL+"/r/1/apps", url.Values{"csrf": {csrf}, "act": {"quic-on"}})
-	cl.PostForm(ts.URL+"/r/1/apps", url.Values{"csrf": {csrf}, "act": {"quic-on"}}) // tidak dobel
+	st, app, _ := newRouterEnv(t, fake)
+	w := newWebClient(t, st, app)
+	w.get("/r/1/apps")
+	w.post("/r/1/apps", url.Values{}) // pasang
+	w.post("/r/1/apps", url.Values{"act": {"quic-on"}})
+	w.post("/r/1/apps", url.Values{"act": {"quic-on"}}) // tidak dobel
 	n := 0
 	for _, f := range fake.tables["/ip/firewall/filter"] {
 		if f["comment"] == quicComment && f["dst-port"] == "443" {
@@ -150,12 +104,10 @@ func TestQuicToggle(t *testing.T) {
 	if n != 1 {
 		t.Fatalf("aturan QUIC: %d", n)
 	}
-	resp, _ = cl.Get(ts.URL + "/r/1/apps")
-	b, _ = io.ReadAll(resp.Body)
-	if !strings.Contains(string(b), "Izinkan lagi") {
+	if !strings.Contains(w.get("/r/1/apps"), "Izinkan lagi") {
 		t.Fatal("status QUIC tidak tampil")
 	}
-	cl.PostForm(ts.URL+"/r/1/apps", url.Values{"csrf": {csrf}, "act": {"quic-off"}})
+	w.post("/r/1/apps", url.Values{"act": {"quic-off"}})
 	if len(fake.tables["/ip/firewall/filter"]) != 1 {
 		t.Fatalf("filter tersisa: %v", fake.tables["/ip/firewall/filter"])
 	}

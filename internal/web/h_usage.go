@@ -1,6 +1,7 @@
 package web
 
 import (
+	"encoding/json"
 	"net/http"
 	"sort"
 	"strconv"
@@ -15,9 +16,9 @@ import (
 // selisihnya dijumlahkan per bulan. Sesi baru (sambung ulang) terdeteksi dari .id sesi PPP active.
 
 type usageSample struct {
-	session  string
-	rx, tx   int64
-	observed bool
+	Session string `json:"s"`
+	Rx      int64  `json:"r"`
+	Tx      int64  `json:"t"`
 }
 
 const usageEvery = 5 * time.Minute
@@ -58,23 +59,30 @@ func (s *Server) sampleUsage(rt *store.Router) {
 		}
 		rx, _ := strconv.ParseInt(it["rx-byte"], 10, 64)
 		tx, _ := strconv.ParseInt(it["tx-byte"], 10, 64)
-		cur[name] = usageSample{session: sess[name], rx: rx, tx: tx, observed: true}
+		cur[name] = usageSample{Session: sess[name], Rx: rx, Tx: tx}
 	}
 	s.usageMu.Lock()
 	prev := s.usageLast[rt.ID]
 	s.usageLast[rt.ID] = cur
 	s.usageMu.Unlock()
+	key := "usagectr:" + strconv.FormatInt(rt.ID, 10)
+	if prev == nil { // sejak aplikasi mulai: pakai penghitung terakhir yang tersimpan (update tidak memutus data)
+		json.Unmarshal([]byte(s.st.Setting(key, "")), &prev)
+	}
+	if b, err := json.Marshal(cur); err == nil {
+		s.st.SetSetting(key, string(b))
+	}
 	if prev == nil {
-		return // sampel pertama sejak aplikasi jalan: jadi patokan saja
+		return // benar-benar sampel pertama: patokan saja
 	}
 	deltas := map[string][2]int64{}
 	for name, c := range cur {
 		p, ok := prev[name]
 		var up, down int64
-		if ok && p.session == c.session && c.rx >= p.rx && c.tx >= p.tx {
-			up, down = c.rx-p.rx, c.tx-p.tx
+		if ok && p.Session == c.Session && c.Rx >= p.Rx && c.Tx >= p.Tx {
+			up, down = c.Rx-p.Rx, c.Tx-p.Tx
 		} else {
-			up, down = c.rx, c.tx // sesi baru sejak sampel sebelumnya
+			up, down = c.Rx, c.Tx // sesi baru sejak sampel sebelumnya
 		}
 		deltas[name] = [2]int64{up, down}
 	}
