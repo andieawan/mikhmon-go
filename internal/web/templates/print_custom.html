@@ -26,7 +26,9 @@ table.voucher td{padding:1px 2px}
       <option value="77" selected>F4 · 77 per lembar (7×11)</option>
       <option value="84">F4 · 84 per lembar (7×12)</option>
       <option value="60">F4 · 60 per lembar (6×10)</option>
+      <option value="56">F4 · 56 per lembar (7×8) — ukuran asli Mikhmon kecil</option>
       <option value="40">F4 · 40 per lembar (5×8)</option>
+      <option value="35">F4 · 35 per lembar (7×5) — ukuran asli Mikhmon kecil QR</option>
       <option value="0">Bebas (seperti Mikhmon)</option>
     </select></label>
   <span class="muted" id="vinfo">{{.Data.N}} voucher</span>
@@ -38,7 +40,7 @@ table.voucher td{padding:1px 2px}
 (function(){
   var src=document.getElementById('vsrc'), out=document.getElementById('vout'), sel=document.getElementById('per'),
       info=document.getElementById('vinfo'), pagecss=document.getElementById('pagecss'), n={{.Data.N}};
-  var cols={77:[7,11],84:[7,12],60:[6,10],40:[5,8]};
+  var cols={84:[7,12],77:[7,11],60:[6,10],56:[7,8],40:[5,8],35:[7,5]};
   try{var saved=localStorage.getItem('gr-print-per'); if(saved&&sel.querySelector('option[value="'+saved+'"]'))sel.value=saved;}catch(e){}
   function layout(){
     var per=+sel.value; try{localStorage.setItem('gr-print-per',sel.value)}catch(e){}
