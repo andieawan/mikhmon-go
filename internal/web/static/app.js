@@ -159,3 +159,25 @@ document.addEventListener('DOMContentLoaded',()=>{
     try{const j=await(await fetch(box.dataset.url,{cache:'no-store'})).json();if(j.error)return;
       maxD=Math.max(maxD,j.tx);maxU=Math.max(maxU,j.rx);dn.textContent=fmtBps(j.tx);up.textContent=fmtBps(j.rx);dm.textContent=fmtBps(maxD);um.textContent=fmtBps(maxU)}catch(e){}},1000)}
   again.addEventListener('click',run);run()})();
+
+// PWA: daftarkan service worker & tombol "Pasang aplikasi"
+(function(){
+  if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+    addEventListener('load', function(){ navigator.serviceWorker.register('/sw.js').catch(function(){}); });
+  }
+  var btn = document.getElementById('pwa-install'), ev = null;
+  if (!btn) return;
+  addEventListener('beforeinstallprompt', function(e){ e.preventDefault(); ev = e; btn.hidden = false; });
+  btn.addEventListener('click', function(){
+    if (!ev) return;
+    ev.prompt();
+    ev.userChoice.finally(function(){ ev = null; btn.hidden = true; });
+  });
+  addEventListener('appinstalled', function(){ btn.hidden = true; });
+})();
+// warna bilah status HP mengikuti tema
+(function(){
+  var m = document.querySelector('meta[name=theme-color]'); if (!m) return;
+  var set = function(){ m.content = document.documentElement.dataset.theme === 'light' ? '#f4f6fa' : '#0e1116'; };
+  set(); new MutationObserver(set).observe(document.documentElement, {attributes: true, attributeFilter: ['data-theme']});
+})();

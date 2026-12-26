@@ -34,7 +34,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.15.0"
+const Version = "0.15.1"
 
 type Server struct {
 	// status kerja latar belakang
@@ -540,6 +540,7 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	staticSub, _ := fs.Sub(staticFS, "static")
 	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(staticSub)))
+	s.pwaRoutes(mux)
 
 	mux.HandleFunc("GET /setup", s.setupForm)
 	mux.HandleFunc("POST /setup", s.setupSave)
