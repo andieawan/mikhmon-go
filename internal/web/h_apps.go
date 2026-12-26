@@ -16,10 +16,12 @@ import (
 // Statistik aplikasi: berapa besar trafik SELURUH jaringan untuk YouTube, TikTok, dsb., untuk
 // menentukan alokasi bandwidth. Tidak mencatat siapa membuka apa — hanya total per kategori per jam.
 //
-// Cara kerja di router (mangle, chain forward):
+// Cara kerja di router (mangle, chain forward, dipasang PALING ATAS supaya tidak terhalang aturan
+// mark-packet passthrough=no milik user, dan tanpa connection-mark supaya tidak bentrok dengan mark user):
 //  1. paket TLS pertama ke domain kategori → IP tujuan dimasukkan ke address-list gr-app-<kat> (1 hari),
-//  2. koneksi ke IP di list itu (termasuk QUIC/UDP) diberi connection-mark gr-<kat>,
-//  3. aturan penghitung "gr-app:<kat>" menjumlahkan byte koneksi bertanda itu; "gr-app:lainnya" sisanya.
+//  2. "gr-app:<kat>:up" menghitung paket ke IP di list (upload), "gr-app:<kat>:dn" dari IP di list
+//     (download) — termasuk QUIC/UDP,
+//  3. "gr-app:total" menghitung semua paket forward; Lainnya = total − semua kategori.
 
 type appCat struct {
 	Key, Name string
@@ -50,23 +52,20 @@ func appCatName(k string) string {
 	return k
 }
 
-// appRules: aturan mangle yang dipasang (urutan penting).
+// appRules: aturan mangle yang dipasang (semua passthrough, tidak mengubah trafik).
 func appRules() []map[string]string {
-	var out []map[string]string
+	out := []map[string]string{{"chain": "forward", "action": "passthrough", "comment": "gr-app:total"}}
 	for _, c := range appCats {
 		for _, d := range c.Domains {
-			out = append(out, map[string]string{"chain": "forward", "protocol": "tcp", "connection-mark": "no-mark", "tls-host": "*" + d,
+			out = append(out, map[string]string{"chain": "forward", "protocol": "tcp", "tls-host": "*" + d,
 				"action": "add-dst-to-address-list", "address-list": "gr-app-" + c.Key, "address-list-timeout": "1d", "comment": "gr-app learn " + c.Key})
 		}
 	}
 	for _, c := range appCats {
-		out = append(out, map[string]string{"chain": "forward", "connection-mark": "no-mark", "dst-address-list": "gr-app-" + c.Key,
-			"action": "mark-connection", "new-connection-mark": "gr-" + c.Key, "passthrough": "yes", "comment": "gr-app mark " + c.Key})
+		out = append(out,
+			map[string]string{"chain": "forward", "dst-address-list": "gr-app-" + c.Key, "action": "passthrough", "comment": "gr-app:" + c.Key + ":up"},
+			map[string]string{"chain": "forward", "src-address-list": "gr-app-" + c.Key, "action": "passthrough", "comment": "gr-app:" + c.Key + ":dn"})
 	}
-	for _, c := range appCats {
-		out = append(out, map[string]string{"chain": "forward", "connection-mark": "gr-" + c.Key, "action": "passthrough", "comment": "gr-app:" + c.Key})
-	}
-	out = append(out, map[string]string{"chain": "forward", "connection-mark": "no-mark", "action": "passthrough", "comment": "gr-app:" + appOther})
 	return out
 }
 
@@ -74,9 +73,11 @@ func appRules() []map[string]string {
 func appScript() string {
 	var b strings.Builder
 	b.WriteString("# Go-Router: statistik aplikasi (gabungan, tanpa data per pelanggan)\n/ip firewall mangle remove [find comment~\"^gr-app\"]\n/ip firewall mangle\n")
-	keys := []string{"chain", "connection-mark", "protocol", "tls-host", "dst-address-list", "action", "address-list", "address-list-timeout", "new-connection-mark", "passthrough", "comment"}
-	for _, r := range appRules() {
-		b.WriteString("add")
+	keys := []string{"chain", "protocol", "tls-host", "dst-address-list", "src-address-list", "action", "address-list", "address-list-timeout", "comment"}
+	rules := appRules()
+	for i := len(rules) - 1; i >= 0; i-- { // place-before=0 menaruh di paling atas: dibalik supaya urutan akhirnya sama
+		r := rules[i]
+		b.WriteString("add place-before=0")
 		for _, k := range keys {
 			if v, ok := r[k]; ok {
 				if strings.ContainsAny(v, " *") {
@@ -119,7 +120,14 @@ func (s *Server) appsInstall(w http.ResponseWriter, r *http.Request, rt *store.R
 		redirect(w, r, back)
 		return
 	}
+	first := ""
+	if l, err := c.Print("/ip/firewall/mangle", nil, ".id"); err == nil && len(l) > 0 {
+		first = l[0][".id"] // aturan kita ditaruh di atas aturan user
+	}
 	for i, rule := range appRules() {
+		if first != "" {
+			rule["place-before"] = first
+		}
 		if _, err := c.Add("/ip/firewall/mangle", rule); err != nil {
 			s.removeAppRules(c)
 			s.flash(r, fmt.Sprintf("Gagal memasang aturan ke-%d (%s): %v. Semua aturan dibatalkan.", i+1, rule["comment"], err))
@@ -130,11 +138,15 @@ func (s *Server) appsInstall(w http.ResponseWriter, r *http.Request, rt *store.R
 	s.usageMu.Lock()
 	delete(s.appLast, rt.ID) // mulai hitung dari nol
 	s.usageMu.Unlock()
+	s.st.SetSetting(appCtrKey(rt), "")
 	s.flash(r, "Statistik aplikasi dipasang. Data mulai terkumpul dalam 5–10 menit.")
 	redirect(w, r, back)
 }
 
+func appCtrKey(rt *store.Router) string { return "appctr:" + strconv.FormatInt(rt.ID, 10) }
+
 // sampleApps membaca penghitung byte aturan gr-app:* dan menambah selisihnya ke jam berjalan.
+// Penghitung terakhir disimpan di database, jadi update/restart aplikasi tidak menghilangkan data.
 func (s *Server) sampleApps(rt *store.Router) {
 	c, release, err := s.pool.acquire(rt)
 	if err != nil {
@@ -148,8 +160,8 @@ func (s *Server) sampleApps(rt *store.Router) {
 	}
 	cur := map[string]int64{}
 	for _, r := range list {
-		if cat, ok := strings.CutPrefix(r["comment"], "gr-app:"); ok && r["disabled"] != "true" {
-			cur[cat], _ = strconv.ParseInt(r["bytes"], 10, 64)
+		if key, ok := strings.CutPrefix(r["comment"], "gr-app:"); ok && r["disabled"] != "true" {
+			cur[key], _ = strconv.ParseInt(r["bytes"], 10, 64)
 		}
 	}
 	if len(cur) == 0 {
@@ -160,16 +172,38 @@ func (s *Server) sampleApps(rt *store.Router) {
 	s.appLast[rt.ID] = cur
 	s.appLastAt[rt.ID] = time.Now()
 	s.usageMu.Unlock()
+	if prev == nil { // sejak aplikasi mulai: pakai penghitung terakhir yang tersimpan
+		json.Unmarshal([]byte(s.st.Setting(appCtrKey(rt), "")), &prev)
+	}
+	if b, err := json.Marshal(cur); err == nil {
+		s.st.SetSetting(appCtrKey(rt), string(b))
+	}
 	if prev == nil {
-		return // sampel pertama: patokan
+		return // benar-benar sampel pertama: patokan
+	}
+	delta := func(k string) int64 {
+		v := cur[k]
+		if p, ok := prev[k]; ok && v >= p {
+			return v - p
+		}
+		return v // penghitung direset (router restart / aturan dipasang ulang)
 	}
 	deltas := map[string]int64{}
-	for cat, v := range cur {
-		if p, ok := prev[cat]; ok && v >= p {
-			deltas[cat] = v - p
-		} else {
-			deltas[cat] = v // penghitung direset (router restart / aturan dipasang ulang)
+	var sum int64
+	for _, cat := range appCats {
+		d := delta(cat.Key+":up") + delta(cat.Key+":dn")
+		deltas[cat.Key] = d
+		sum += d
+	}
+	if _, ok := cur["total"]; ok {
+		if other := delta("total") - sum; other > 0 {
+			deltas[appOther] = other
 		}
+	} else if _, old := cur[appOther]; old { // aturan versi lama (connection-mark)
+		for _, cat := range appCats {
+			deltas[cat.Key] += delta(cat.Key)
+		}
+		deltas[appOther] = delta(appOther)
 	}
 	s.st.AddAppBytes(rt.ID, now.Format("2006-01-02 15"), deltas)
 }
@@ -260,13 +294,23 @@ func (s *Server) appsPage(w http.ResponseWriter, r *http.Request, rt *store.Rout
 		Bytes int64
 	}
 	var counters []counter
-	learned := 0
+	learned, outdated := 0, false
 	if l, err := c.Print("/ip/firewall/mangle", nil, "comment", "bytes", "disabled"); err == nil {
 		for _, m := range l {
-			if cat, ok := strings.CutPrefix(m["comment"], "gr-app:"); ok {
+			outdated = outdated || strings.HasPrefix(m["comment"], "gr-app mark ")
+			if key, ok := strings.CutPrefix(m["comment"], "gr-app:"); ok {
 				installed = true
 				b, _ := strconv.ParseInt(m["bytes"], 10, 64)
+				cat, dir, _ := strings.Cut(key, ":")
 				name := appCatName(cat)
+				switch {
+				case cat == "total":
+					name = "Semua trafik (total)"
+				case dir == "up":
+					name += " ↑ upload"
+				case dir == "dn":
+					name += " ↓ download"
+				}
 				if m["disabled"] == "true" {
 					name += " (nonaktif)"
 				}
@@ -307,6 +351,6 @@ func (s *Server) appsPage(w http.ResponseWriter, r *http.Request, rt *store.Rout
 	s.render(w, r, "apps", &Page{Title: "Statistik Aplikasi", Router: rt, Active: "apps", Data: map[string]any{
 		"Rows": list, "Total": total, "Month": month, "Months": withMonth(s.st.AppMonths(rt.ID), now),
 		"Busy": busy, "BusyMbps": busyV, "PerCust": perCust, "Active": active, "Peak": peakStr,
-		"Installed": installed, "Fasttrack": fasttrack, "Counters": counters, "Learned": learned, "LastSample": lastSample, "Charts": charts, "Script": appScript(), "Cats": appCats,
+		"Installed": installed && !outdated, "Outdated": outdated, "Fasttrack": fasttrack, "Counters": counters, "Learned": learned, "LastSample": lastSample, "Charts": charts, "Script": appScript(), "Cats": appCats,
 	}})
 }

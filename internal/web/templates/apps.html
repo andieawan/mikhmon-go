@@ -1,7 +1,8 @@
 {{define "content"}}{{$d := .Data}}{{$r := printf "/r/%d" .Router.ID}}
 {{if not $d.Installed}}<div class="card" style="border-color:var(--acc)">
-  <h3>{{icon "chart"}} Pasang penghitung di router</h3>
-  <p class="small">Go-Router akan menambahkan aturan <b>mangle</b> (berlabel <code>gr-app</code>) di router <b>{{.Router.Session}}</b> untuk menghitung total trafik per kategori aplikasi. Yang dicatat hanya <b>jumlah byte seluruh jaringan per kategori per jam</b> — tidak ada catatan pelanggan mana membuka situs apa.</p>
+  <h3>{{icon "chart"}} {{if $d.Outdated}}Perbarui penghitung di router{{else}}Pasang penghitung di router{{end}}</h3>
+  {{if $d.Outdated}}<p class="small t-warn">Penghitung yang terpasang masih versi lama (bisa bernilai 0 bila router punya aturan mangle/queue sendiri). Klik <b>Pasang sekarang</b> untuk menggantinya dengan versi baru.</p>{{end}}
+  <p class="small">Go-Router akan menambahkan aturan <b>mangle</b> (berlabel <code>gr-app</code>, ditaruh paling atas, hanya menghitung — tidak mengubah trafik atau tanda/antrean yang sudah ada) di router <b>{{.Router.Session}}</b> untuk menghitung total trafik per kategori aplikasi. Yang dicatat hanya <b>jumlah byte seluruh jaringan per kategori per jam</b> — tidak ada catatan pelanggan mana membuka situs apa.</p>
   <form method="post" action="{{$r}}/apps"><input type="hidden" name="csrf" value="{{.CSRF}}"><button class="btn primary">{{icon "plus"}}Pasang sekarang</button>
   <details class="adv inl"><summary class="muted small">atau tempel script manual</summary><pre class="code">{{$d.Script}}</pre></details></form>
 </div>{{end}}

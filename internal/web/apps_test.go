@@ -43,7 +43,7 @@ func TestAppStats(t *testing.T) {
 			n++
 		}
 	}
-	if n != len(appRules()) || !strings.Contains(appScript(), `tls-host="*googlevideo.com"`) {
+	if n != len(appRules()) || !strings.Contains(appScript(), `tls-host="*googlevideo.com"`) || !strings.Contains(appScript(), "add place-before=0 chain=forward action=passthrough comment=gr-app:total") {
 		t.Fatalf("aturan terpasang: %d", n)
 	}
 	setBytes := func(cat string, b int64) {
@@ -55,14 +55,18 @@ func TestAppStats(t *testing.T) {
 		}
 		fake.mu.Unlock()
 	}
-	setBytes("youtube", 1000)
-	setBytes("lainnya", 500)
-	app.sampleApps(rt) // patokan
-	setBytes("youtube", 9000)
-	setBytes("lainnya", 2500)
+	setBytes("total", 2000)
+	setBytes("youtube:up", 100)
+	setBytes("youtube:dn", 900)
+	app.sampleApps(rt)           // patokan
+	setBytes("total", 12000)     // +10000
+	setBytes("youtube:up", 600)  // +500
+	setBytes("youtube:dn", 7900) // +7000 → lainnya = 10000 - 7500 = 2500
 	app.sampleApps(rt)
-	setBytes("youtube", 100) // reset penghitung
-	app.sampleApps(rt)
+	app2, _ := New(st) // aplikasi dimulai ulang: penghitung terakhir diambil dari database
+	setBytes("total", 12100)
+	setBytes("youtube:dn", 7950)
+	app2.sampleApps(rt) // +100 total, +50 youtube → lainnya +50
 	var yt, oth int64
 	for _, h := range st.AppHours(1, "2026-12") {
 		switch h.Cat {
@@ -72,7 +76,7 @@ func TestAppStats(t *testing.T) {
 			oth += h.Bytes
 		}
 	}
-	if yt != 8100 || oth != 2000 {
+	if yt != 7550 || oth != 2550 {
 		t.Fatalf("youtube=%d lainnya=%d", yt, oth)
 	}
 	// hapus: hanya aturan gr-app
