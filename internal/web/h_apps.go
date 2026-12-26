@@ -108,14 +108,57 @@ func (s *Server) removeAppRules(c ros.Client) error {
 	return c.Remove("/ip/firewall/mangle", ids...)
 }
 
+// QUIC (UDP 443) menyembunyikan nama situs, jadi YouTube/Instagram di HP tidak bisa dikenali.
+// Opsi ini menolak QUIC di chain forward supaya aplikasi otomatis memakai HTTPS biasa (TCP).
+const quicComment = "gr-app quic"
+
+func quicRules(c ros.Client) []string {
+	var ids []string
+	if l, err := c.Print("/ip/firewall/filter", nil, ".id", "comment"); err == nil {
+		for _, f := range l {
+			if f["comment"] == quicComment {
+				ids = append(ids, f[".id"])
+			}
+		}
+	}
+	return ids
+}
+
 func (s *Server) appsInstall(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	back := rpath(rt, "/apps")
+	switch r.FormValue("act") {
+	case "quic-on":
+		if len(quicRules(c)) == 0 {
+			a := map[string]string{"chain": "forward", "protocol": "udp", "dst-port": "443", "action": "reject", "reject-with": "icmp-port-unreachable", "comment": quicComment}
+			if l, err := c.Print("/ip/firewall/filter", nil, ".id"); err == nil && len(l) > 0 {
+				a["place-before"] = l[0][".id"]
+			}
+			if _, err := c.Add("/ip/firewall/filter", a); err != nil {
+				s.flash(r, "Gagal memasang aturan QUIC: "+err.Error())
+				redirect(w, r, back)
+				return
+			}
+		}
+		s.flash(r, "QUIC ditolak: YouTube/Instagram/TikTok akan memakai HTTPS biasa sehingga bisa dihitung. Tunggu 10–30 menit.")
+		redirect(w, r, back)
+		return
+	case "quic-off":
+		if ids := quicRules(c); len(ids) > 0 {
+			c.Remove("/ip/firewall/filter", ids...)
+		}
+		s.flash(r, "Aturan penolak QUIC dihapus.")
+		redirect(w, r, back)
+		return
+	}
 	if err := s.removeAppRules(c); err != nil {
 		s.flash(r, "Gagal membersihkan aturan lama: "+err.Error())
 		redirect(w, r, back)
 		return
 	}
 	if r.FormValue("act") == "remove" {
+		if ids := quicRules(c); len(ids) > 0 {
+			c.Remove("/ip/firewall/filter", ids...)
+		}
 		s.flash(r, "Aturan statistik aplikasi dihapus dari router.")
 		redirect(w, r, back)
 		return
@@ -325,6 +368,7 @@ func (s *Server) appsPage(w http.ResponseWriter, r *http.Request, rt *store.Rout
 			}
 		}
 	}
+	quic := len(quicRules(c)) > 0
 	s.usageMu.Lock()
 	lastAt := s.appLastAt[rt.ID]
 	s.usageMu.Unlock()
@@ -351,6 +395,6 @@ func (s *Server) appsPage(w http.ResponseWriter, r *http.Request, rt *store.Rout
 	s.render(w, r, "apps", &Page{Title: "Statistik Aplikasi", Router: rt, Active: "apps", Data: map[string]any{
 		"Rows": list, "Total": total, "Month": month, "Months": withMonth(s.st.AppMonths(rt.ID), now),
 		"Busy": busy, "BusyMbps": busyV, "PerCust": perCust, "Active": active, "Peak": peakStr,
-		"Installed": installed && !outdated, "Outdated": outdated, "Fasttrack": fasttrack, "Counters": counters, "Learned": learned, "LastSample": lastSample, "Charts": charts, "Script": appScript(), "Cats": appCats,
+		"Installed": installed && !outdated, "Outdated": outdated, "Quic": quic, "Fasttrack": fasttrack, "Counters": counters, "Learned": learned, "LastSample": lastSample, "Charts": charts, "Script": appScript(), "Cats": appCats,
 	}})
 }

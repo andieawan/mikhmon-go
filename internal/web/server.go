@@ -34,7 +34,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.14.0"
+const Version = "0.14.1"
 
 type Server struct {
 	// status kerja latar belakang

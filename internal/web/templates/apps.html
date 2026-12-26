@@ -30,7 +30,10 @@
   <p class="small">Angka di bawah dibaca langsung dari router sekarang. Muat ulang halaman beberapa kali — kalau angkanya bertambah, penghitung berjalan.</p>
   <div class="frow"><span class="muted">Pembacaan terakhir oleh aplikasi</span><span>{{$d.LastSample}} <span class="muted small">(tiap 5 menit; data pertama muncul setelah 2 kali baca ≈ 10 menit)</span></span></div>
   <div class="frow"><span class="muted">IP situs yang sudah dikenali</span><span>{{$d.Learned}} alamat{{if not $d.Learned}} <span class="t-warn small">— belum ada; pastikan ada pelanggan yang sedang memakai internet</span>{{end}}</span></div>
+  <div class="frow"><span class="muted">QUIC (UDP 443)</span><span>{{if $d.Quic}}ditolak ✓ <form method="post" action="{{$r}}/apps" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="act" value="quic-off"><button class="btn sm">Izinkan lagi</button></form>{{else}}<span class="t-warn">diizinkan — YouTube &amp; Instagram di HP memakai QUIC sehingga tidak terbaca</span>
+    <form method="post" action="{{$r}}/apps" class="inl"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="act" value="quic-on"><button class="btn sm primary">Tolak QUIC</button></form>{{end}}</span></div>
   <div class="frow"><span class="muted">FastTrack</span><span>{{if $d.Fasttrack}}<span class="t-warn">aktif — sebagian besar trafik tidak terhitung</span>{{else}}tidak aktif ✓{{end}}</span></div>
+  <p class="muted small">Total bertambah tapi kategori tetap 0? Biasanya karena QUIC: aplikasi YouTube/Instagram di HP memakai protokol QUIC yang menyembunyikan nama situs. Klik <b>Tolak QUIC</b> — aplikasi otomatis beralih ke HTTPS biasa tanpa gangguan berarti bagi pelanggan (banyak ISP melakukan ini).</p>
   <div class="scroll"><table class="tbl small"><thead><tr><th>Penghitung di router</th><th class="num">Byte sejak dipasang</th></tr></thead><tbody>
   {{range $d.Counters}}<tr><td>{{.Name}}</td><td class="num">{{bytes .Bytes}}</td></tr>{{end}}</tbody></table></div>
 </details></div>{{end}}
