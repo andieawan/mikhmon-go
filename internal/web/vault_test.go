@@ -63,3 +63,35 @@ func TestVaultRestore(t *testing.T) {
 		t.Fatalf("setelah dikembalikan: %+v", s)
 	}
 }
+
+func TestStaleCookiesRemoved(t *testing.T) {
+	fake := newFake()
+	fake.tables["/ip/hotspot/user"] = []map[string]any{
+		{".id": "*1", "name": "aktif1", "profile": "1jam"},
+		{".id": "*2", "name": "hapusku", "profile": "1jam"},
+	}
+	fake.tables["/ip/hotspot/cookie"] = []map[string]any{
+		{".id": "*c1", "user": "aktif1"}, {".id": "*c2", "user": "in5zx"},
+		{".id": "*c3", "user": "T-AA:BB"}, {".id": "*c4", "user": "hapusku"},
+	}
+	fake.tables["/ip/hotspot/active"] = []map[string]any{{".id": "*a1", "user": "hapusku"}}
+	st, app, rt := newRouterEnv(t, fake)
+	c, release, _ := app.pool.acquire(rt)
+	msg, err := app.syncVault(rt, c)
+	release()
+	if err != nil || !strings.Contains(msg, "1 cookie usang") {
+		t.Fatalf("sync: %q %v", msg, err)
+	}
+	w := newWebClient(t, st, app)
+	w.get("/r/1/hotspot/users")
+	w.post("/r/1/hotspot/users/action", url.Values{"act": {"remove"}, "id": {"*2"}})
+	fake.mu.Lock()
+	defer fake.mu.Unlock()
+	var left []string
+	for _, k := range fake.tables["/ip/hotspot/cookie"] {
+		left = append(left, k["user"].(string))
+	}
+	if strings.Join(left, ",") != "aktif1,T-AA:BB" || len(fake.tables["/ip/hotspot/active"]) != 0 {
+		t.Fatalf("cookie tersisa: %v, active: %v", left, fake.tables["/ip/hotspot/active"])
+	}
+}

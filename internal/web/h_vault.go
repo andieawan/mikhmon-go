@@ -66,6 +66,15 @@ func (s *Server) syncVault(rt *store.Router, c ros.Client) (string, error) {
 		if gone > 0 {
 			p += fmt.Sprintf(" (%d baru terhapus)", gone)
 		}
+		if k.Key == "hotspot" { // sekalian bersihkan cookie login voucher yang sudah tidak ada
+			exists := make(map[string]bool, len(list))
+			for _, it := range list {
+				exists[it["name"]] = true
+			}
+			if n := dropOrphanCookies(c, exists); n > 0 {
+				p += fmt.Sprintf(", %d cookie usang dihapus", n)
+			}
+		}
 		parts = append(parts, p)
 	}
 	msg := time.Now().Format("02/01 15:04") + " — " + strings.Join(parts, ", ")

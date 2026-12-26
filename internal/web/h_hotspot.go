@@ -474,7 +474,21 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request, rt *store.Ro
 	var err error
 	switch act {
 	case "remove":
-		err = c.Remove("/ip/hotspot/user", ids...)
+		names := map[string]bool{}
+		if list, e := c.Print("/ip/hotspot/user", nil, ".id", "name"); e == nil {
+			sel := map[string]bool{}
+			for _, id := range ids {
+				sel[id] = true
+			}
+			for _, u := range list {
+				if sel[u[".id"]] {
+					names[u["name"]] = true
+				}
+			}
+		}
+		if err = c.Remove("/ip/hotspot/user", ids...); err == nil {
+			dropSessions(c, names)
+		}
 	case "enable", "disable":
 		for _, id := range ids {
 			if err = c.Set("/ip/hotspot/user", id, map[string]string{"disabled": map[string]string{"enable": "no", "disable": "yes"}[act]}); err != nil {
@@ -533,15 +547,7 @@ func removeExpired(c ros.Client, profile string) (int, error) {
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	if act, err := c.Print("/ip/hotspot/active", nil, ".id", "user"); err == nil {
-		var aid []string
-		for _, a := range act {
-			if names[a["user"]] {
-				aid = append(aid, a[".id"])
-			}
-		}
-		c.Remove("/ip/hotspot/active", aid...)
-	}
+	dropSessions(c, names)
 	for i := 0; i < len(ids); i += 100 { // per 100 agar perintah tidak terlalu panjang
 		j := i + 100
 		if j > len(ids) {
@@ -552,6 +558,50 @@ func removeExpired(c ros.Client, profile string) (int, error) {
 		}
 	}
 	return len(ids), nil
+}
+
+// dropSessions memutus sesi aktif dan menghapus cookie login milik user-user ini,
+// supaya HP tidak terus mencoba masuk otomatis dengan voucher yang sudah dihapus.
+func dropSessions(c ros.Client, names map[string]bool) {
+	if len(names) == 0 {
+		return
+	}
+	for _, path := range []string{"/ip/hotspot/active", "/ip/hotspot/cookie"} {
+		list, err := c.Print(path, nil, ".id", "user")
+		if err != nil {
+			continue
+		}
+		var ids []string
+		for _, a := range list {
+			if names[a["user"]] {
+				ids = append(ids, a[".id"])
+			}
+		}
+		if len(ids) > 0 {
+			_ = c.Remove(path, ids...)
+		}
+	}
+}
+
+// dropOrphanCookies menghapus cookie yang user-nya sudah tidak ada di router
+// (misalnya voucher dihapus scheduler lama atau lewat Winbox).
+func dropOrphanCookies(c ros.Client, exists map[string]bool) int {
+	list, err := c.Print("/ip/hotspot/cookie", nil, ".id", "user")
+	if err != nil {
+		return 0
+	}
+	var ids []string
+	for _, k := range list {
+		u := k["user"]
+		if u == "" || exists[u] || strings.HasPrefix(u, "T-") { // T-xx = user trial
+			continue
+		}
+		ids = append(ids, k[".id"])
+	}
+	if len(ids) > 0 && c.Remove("/ip/hotspot/cookie", ids...) == nil {
+		return len(ids)
+	}
+	return 0
 }
 
 // ---------- edit user ----------

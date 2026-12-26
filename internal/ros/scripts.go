@@ -125,7 +125,7 @@ func ExpiryScheduler(profile, mode string) string {
 		`:if ([:pick $c 3 4] = "/" and [:pick $c 6 7] = "/") do={ :set ed [:pick $c 0 11]; :set et [:pick $c 12 20] }; ` +
 		`:if ([:pick $c 4 5] = "-" and [:pick $c 7 8] = "-") do={ :set ed [$toc d=[:pick $c 0 10]]; :set et [:pick $c 11 19] }; ` +
 		`:if ($ed != "") do={ :local xd [$dint d=$ed]; :local xt [$tint t=$et]; ` +
-		`:if ($xd < $today or ($xd = $today and $xt < $now)) do={ /ip hotspot user ` + action + ` $i; /ip hotspot active remove [find where user=$name] } } }`
+		`:if ($xd < $today or ($xd = $today and $xt < $now)) do={ /ip hotspot user ` + action + ` $i; /ip hotspot active remove [find where user=$name]; /ip hotspot cookie remove [find where user=$name] } } }`
 }
 
 // GenerateScript: membuat user langsung di router (mode "Generate [new]", butuh ROS v7 untuk :rndstr).
