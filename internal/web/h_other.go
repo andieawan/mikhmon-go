@@ -438,7 +438,7 @@ func (s *Server) reportCSV(w http.ResponseWriter, r *http.Request, rt *store.Rou
 	month := s.reportMonth(r, rt, c)
 	list, err := s.sales(rt, c, month, r.URL.Query().Get("day"))
 	if err != nil {
-		http.Error(w, err.Error(), http.StatusBadGateway)
+		http.Error(w, err.Error(), http.StatusServiceUnavailable)
 		return
 	}
 	w.Header().Set("Content-Type", "text/csv")

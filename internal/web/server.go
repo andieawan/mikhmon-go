@@ -34,7 +34,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.15.4"
+const Version = "0.15.5"
 
 type Server struct {
 	// status kerja latar belakang
@@ -423,9 +423,14 @@ func (s *Server) render(w http.ResponseWriter, r *http.Request, name string, p *
 }
 
 func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, rt *store.Router, err error) {
-	w.WriteHeader(http.StatusBadGateway)
+	// 503, bukan 502: Cloudflare mengganti halaman 502/504 dari server dengan halaman
+	// "Bad gateway" miliknya sendiri, sehingga pesan penyebabnya tidak terlihat.
+	w.Header().Set("Retry-After", "30")
+	w.WriteHeader(http.StatusServiceUnavailable)
 	msg := err.Error()
-	if strings.Contains(msg, "i/o timeout") || strings.Contains(msg, "deadline exceeded") {
+	if rt != nil && rt.ViaWG() {
+		msg += "\n\nRouter ini memakai jalur WireGuard. Cek menu WireGuard: bila statusnya \"menunggu\", router belum tersambung — pastikan script sudah ditempel di router, port UDP diteruskan ke server Go-Router, dan alamat publik memakai DNS only (bukan awan oranye Cloudflare)."
+	} else if strings.Contains(msg, "i/o timeout") || strings.Contains(msg, "deadline exceeded") {
 		msg += "\n\nRouter terlalu lama menjawab. Biasanya karena router sedang sibuk (mis. memproses belasan ribu catatan penjualan, atau arsip sedang berjalan) atau koneksi/tunnel lambat. Coba lagi sebentar lagi."
 	}
 	s.render(w, r, "error", &Page{Title: "Galat", Router: rt, Data: msg})

@@ -218,7 +218,7 @@ func writeJSON(w http.ResponseWriter, v any) {
 func (s *Server) apiStats(w http.ResponseWriter, r *http.Request, rt *store.Router, c ros.Client) {
 	st, err := s.collectStats(rt, c)
 	if err != nil {
-		w.WriteHeader(502)
+		w.WriteHeader(http.StatusServiceUnavailable)
 		writeJSON(w, map[string]string{"error": err.Error()})
 		return
 	}
@@ -247,7 +247,7 @@ func (s *Server) apiTraffic(w http.ResponseWriter, r *http.Request, rt *store.Ro
 	}
 	res, err := c.Exec("/interface/monitor-traffic", map[string]string{"interface": iface, "once": ""})
 	if err != nil || len(res) == 0 {
-		w.WriteHeader(502)
+		w.WriteHeader(http.StatusServiceUnavailable)
 		writeJSON(w, map[string]string{"error": fmt.Sprint(err)})
 		return
 	}
