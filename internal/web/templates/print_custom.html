@@ -40,10 +40,11 @@ table.voucher td{padding:1px 2px;white-space:nowrap}
 (function(){
   var src=document.getElementById('vsrc'), out=document.getElementById('vout'), sel=document.getElementById('per'),
       info=document.getElementById('vinfo'), pagecss=document.getElementById('pagecss'), n={{.Data.N}};
+  var key='gr-print-per:'+(new URLSearchParams(location.search).get('tpl')||'');
   var cols={84:[7,12],77:[7,11],60:[6,10],56:[7,8],40:[5,8],35:[7,5]};
-  try{var saved=localStorage.getItem('gr-print-per'); if(saved&&sel.querySelector('option[value="'+saved+'"]'))sel.value=saved;}catch(e){}
+  try{var saved=localStorage.getItem(key); if(saved&&sel.querySelector('option[value="'+saved+'"]'))sel.value=saved;}catch(e){}
   function layout(){
-    var per=+sel.value; try{localStorage.setItem('gr-print-per',sel.value)}catch(e){}
+    var per=+sel.value; try{localStorage.setItem(key,sel.value)}catch(e){}
     out.innerHTML='';
     var items=Array.prototype.map.call(src.children,function(x){return x.cloneNode(true)});
     if(!per){
