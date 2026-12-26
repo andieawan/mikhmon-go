@@ -60,7 +60,7 @@ func (m *Manager) Apply(cfg Config, peers []Peer) error {
 		m.dev, m.tnet = nil, nil
 	}
 	if m.dev == nil {
-		tun, tnet, err := netstack.CreateNetTUN([]netip.Addr{cfg.ServerIP()}, nil, 1420)
+		tun, tnet, err := netstack.CreateNetTUN([]netip.Addr{cfg.ServerIP()}, nil, 1360) // aman untuk jalur L2TP/PPPoE (MTU luar ≥1420)
 		if err != nil {
 			m.err = err
 			return err

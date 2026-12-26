@@ -136,7 +136,7 @@ func (s *Server) wgScript(rt *store.Router) (string, error) {
 	fmt.Fprintf(&b, "/ip address remove [find interface=%s]\n", wgIfName)
 	fmt.Fprintf(&b, "/ip firewall filter remove [find comment=%s or comment=\"Mikhmon-Go\"]\n", c)
 	fmt.Fprintf(&b, "/interface wireguard remove [find name=%s]\n", wgIfName)
-	fmt.Fprintf(&b, "/interface wireguard add name=%s mtu=1420 private-key=\"%s\" comment=%s\n", wgIfName, rt.WGKey, c)
+	fmt.Fprintf(&b, "/interface wireguard add name=%s mtu=1360 private-key=\"%s\" comment=%s\n", wgIfName, rt.WGKey, c)
 	fmt.Fprintf(&b, "/interface wireguard peers add interface=%s public-key=\"%s\" endpoint-address=%s endpoint-port=%d allowed-address=%s/32 persistent-keepalive=25s comment=%s\n",
 		wgIfName, spub, host, port, server, c)
 	fmt.Fprintf(&b, "/ip address add address=%s/%d interface=%s comment=%s\n", rt.WGIP, pfx.Bits(), wgIfName, c)
