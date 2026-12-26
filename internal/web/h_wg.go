@@ -195,8 +195,9 @@ func (s *Server) wgPage(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		errStr = err.Error()
 	}
+	routers, _ := s.st.Routers()
 	s.render(w, r, "wireguard", &Page{Title: "WireGuard", Active: "wireguard", Data: map[string]any{
-		"S": ws, "Pub": pub, "Running": running, "Err": errStr, "Rows": s.wgRows(), "Server": wgPrefix(ws).Addr().Next().String(),
+		"Routers": routers, "S": ws, "Pub": pub, "Running": running, "Err": errStr, "Rows": s.wgRows(), "Server": wgPrefix(ws).Addr().Next().String(),
 	}})
 }
 
@@ -232,6 +233,9 @@ func (s *Server) wgSave(w http.ResponseWriter, r *http.Request) {
 		s.flash(r, "Tersimpan, tetapi server WireGuard gagal jalan: "+err.Error())
 	} else {
 		msg := "Pengaturan WireGuard tersimpan."
+		if len(s.wgRows()) == 0 {
+			msg += " Server baru menyala setelah ada router yang memakai jalur WireGuard: buka Setting Router → Jalur koneksi → WireGuard Go-Router."
+		}
 		if r.FormValue("regen") == "on" {
 			msg += " Key server baru — tempel ulang script di semua router WireGuard."
 		}

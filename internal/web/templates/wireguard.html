@@ -5,7 +5,7 @@
     <input type="hidden" name="csrf" value="{{.CSRF}}">
     <h3>{{icon "shield"}} Server WireGuard</h3>
     <p class="muted small">Go-Router menjalankan server WireGuard sendiri (tanpa root/modul kernel). Router MikroTik yang tidak punya IP publik cukup ditempel satu script, lalu router menghubungi aplikasi ini.</p>
-    <div class="frow"><span>Status</span><div>{{if $d.Running}}<span class="badge b-lunas">aktif</span> <span class="muted small">UDP {{$d.S.Port}} · server {{$d.Server}}</span>{{else if $d.Err}}<span class="badge b-isolir">galat</span> <span class="small">{{$d.Err}}</span>{{else}}<span class="badge b-nonaktif">mati</span> <span class="muted small">menyala otomatis saat ada router WireGuard</span>{{end}}</div></div>
+    <div class="frow"><span>Status</span><div>{{if $d.Running}}<span class="badge b-lunas">aktif</span> <span class="muted small">UDP {{$d.S.Port}} · server {{$d.Server}}</span>{{else if $d.Err}}<span class="badge b-isolir">galat</span> <span class="small">{{$d.Err}}</span>{{else if $d.Rows}}<span class="badge b-nonaktif">mati</span>{{else}}<span class="badge b-belum">siaga</span> <span class="muted small">belum ada router yang memakai jalur WireGuard — server menyala otomatis setelah langkah 2 di bawah</span>{{end}}</div></div>
     <div class="frow"><span>Alamat publik</span><div><input name="endpoint" value="{{$d.S.Endpoint}}" placeholder="mis. 203.0.113.10 atau vpn.domainku.id:51820">
       <div class="muted small">IP publik / DDNS yang bisa dijangkau router dari internet. Port UDP-nya diteruskan (port forward) ke server ini. Tanpa port = sama dengan port UDP di bawah.</div></div></div>
     <div class="frow"><span>Port UDP</span><input name="port" type="number" min="1" max="65535" value="{{$d.S.Port}}"></div>
@@ -31,7 +31,7 @@
     <td class="st">{{if .Connected}}<span class="badge b-lunas">terhubung</span>{{else}}<span class="badge b-nonaktif">menunggu</span>{{end}}</td>
     <td class="ago">{{.Ago}}</td><td class="ep muted small">{{.Stat.Endpoint}}</td>
     <td><a class="btn sm" href="/routers/{{.R.ID}}/wireguard">Script</a></td></tr>
-  {{else}}<tr><td colspan="6" class="empty">Belum ada router yang memakai WireGuard.</td></tr>{{end}}</tbody></table></div>
+  {{else}}<tr><td colspan="6" class="empty">Belum ada router yang memakai WireGuard.{{if $d.S.Endpoint}} <br>Langkah berikutnya: pindahkan router ke jalur WireGuard —{{range $d.Routers}} <a class="btn sm" href="/routers/{{.ID}}/edit">{{.Session}}</a>{{end}}<br><span class="muted small">Di form router pilih <b>Jalur koneksi → WireGuard Go-Router</b>, Port API 8728, lalu simpan.</span>{{else}} Isi dulu <b>Alamat publik</b> lalu simpan.{{end}}</td></tr>{{end}}</tbody></table></div>
 </div>
 </div>
 {{end}}
