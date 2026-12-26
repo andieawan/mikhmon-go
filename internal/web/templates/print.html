@@ -1,13 +1,13 @@
 {{define "vcard"}}{{$rt := .RT}}{{with .V}}
   <div class="voucher">
-    <div class="vh"><span class="vn">{{if $rt.HotspotName}}{{$rt.HotspotName}}{{else}}{{$rt.Session}}{{end}}</span>{{with .Price}}<span>{{.}}</span>{{end}}</div>
+    <div class="vh"><span class="vn fit">{{if $rt.HotspotName}}{{$rt.HotspotName}}{{else}}{{$rt.Session}}{{end}}</span>{{with .Price}}<span>{{.}}</span>{{end}}</div>
     {{if .UserEqPass}}
-      <div class="vcode">{{.User}}</div><div class="vl">Kode Voucher</div>
+      <div class="vcode"><span class="fit">{{.User}}</span></div><div class="vl">Kode Voucher</div>
     {{else}}
-      <div class="vup"><div>User<br><b>{{.User}}</b></div><div>Pass<br><b>{{.Pass}}</b></div></div>
+      <div class="vup"><div>User<b class="fit">{{.User}}</b></div><div>Pass<b class="fit">{{.Pass}}</b></div></div>
     {{end}}
     {{with .QR}}<img class="vqr" src="{{.}}" alt="QR">{{end}}
-    <div class="vf">{{.Profile}}{{with .Validity}} · {{.}}{{end}}{{with .TimeLimit}} · {{.}}{{end}}{{with $rt.DNSName}}<br>Login: http://{{.}}{{end}}</div>
+    <div class="vf"><span class="fit">{{.Profile}}{{with .Validity}} · {{.}}{{end}}{{with .TimeLimit}} · {{.}}{{end}}</span>{{with $rt.DNSName}}<span class="fit vlog">Login: http://{{.}}</span>{{end}}</div>
   </div>
 {{end}}{{end}}
 {{define "content"}}{{$d := .Data}}{{$rt := .Router}}
@@ -16,6 +16,19 @@
 <div class="noprint bar"><button class="btn primary" onclick="print()">🖨️ Cetak</button>
   <span class="muted">{{len $d.V}} voucher · {{len $d.Pages}} lembar F4 ({{$d.PerPage}} per lembar). Saat mencetak pilih kertas <b>F4 / Folio (215×330 mm)</b>, margin <b>Default/Tidak ada</b>, skala <b>100%</b>.</span></div>
 {{range $d.Pages}}<div class="f4page"><div class="vgrid small">{{range .}}{{template "vcard" (dict "V" . "RT" $rt)}}{{end}}</div></div>{{end}}
+<script>
+// perkecil teks yang terlalu panjang supaya tidak melewati batas voucher (kode panjang, nama hotspot panjang)
+function over(el){var r=document.createRange();r.selectNodeContents(el);return r.getBoundingClientRect().width>el.getBoundingClientRect().width+0.5}
+addEventListener('load',function(){document.querySelectorAll('.vgrid.small .fit').forEach(function(el){
+  var code=!!el.closest('.vcode,.vup'), fs=parseFloat(getComputedStyle(el).fontSize), min=fs*(code?0.45:0.6);
+  el.style.textOverflow='clip';
+  if(code&&over(el))el.style.letterSpacing='0';
+  while(over(el)&&fs>min){fs-=0.25;el.style.fontSize=fs+'px'}
+  if(over(el)){ // masih kepanjangan: kode dilipat ke baris berikutnya (tidak boleh terpotong), teks lain diberi elipsis
+    if(code){el.style.whiteSpace='normal';el.style.wordBreak='break-all'}else el.style.textOverflow='ellipsis';
+  }
+})});
+</script>
 {{else}}
 <div class="noprint bar"><button class="btn primary" onclick="print()">🖨️ Cetak</button> <span class="muted">{{len $d.V}} voucher</span></div>
 <div class="vgrid">{{range $d.V}}{{template "vcard" (dict "V" . "RT" $rt)}}{{end}}</div>

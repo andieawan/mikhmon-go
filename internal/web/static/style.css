@@ -163,17 +163,20 @@ body.bare{background:#fff;color:#000}html:has(body.bare){background:#fff}.bar{pa
 .vgrid.small .voucher{position:relative;border:.3mm solid #c7d2fe;border-radius:2mm;padding:0;font-size:6.5pt;line-height:1.15;display:flex;flex-direction:column;overflow:hidden;min-width:0;text-align:center;
   background:linear-gradient(180deg,#ffffff 0%,#f5f7ff 100%);-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .vgrid.small .voucher *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
-.vgrid.small .vh{order:0;margin:0;border-radius:0;padding:.7mm 1.2mm;gap:1mm;font-size:6pt;align-items:center;color:#fff;
+.vgrid.small .vh{order:0;margin:0;border-radius:0;padding:.6mm 1mm .6mm 1.3mm;gap:1mm;font-size:6pt;line-height:1;display:flex;align-items:center;justify-content:space-between;color:#fff;min-height:4.2mm;box-sizing:border-box;
   background:linear-gradient(100deg,#312e81 0%,#4f46e5 55%,#7c3aed 100%)}
-.vgrid.small .vh .vn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;letter-spacing:.02em}
-.vgrid.small .vh span:last-child{white-space:nowrap;background:#fbbf24;color:#1f1300;border-radius:5mm;padding:.1mm 1.1mm;font-size:5.8pt}
+.vgrid.small .vh .vn{flex:1 1 auto;min-width:0;max-width:none;text-align:left;letter-spacing:.02em}
+.vgrid.small .vh span:last-child:not(.vn){flex:none;white-space:nowrap;background:#fbbf24;color:#1f1300;border-radius:5mm;padding:.45mm 1.2mm .4mm;font-size:5.6pt;line-height:1;display:inline-flex;align-items:center}
 .vgrid.small .vl{order:1;font-size:5.3pt;color:#6366f1;text-transform:uppercase;letter-spacing:.12em;font-weight:700;margin-top:auto;padding-top:.6mm}
-.vgrid.small .vcode{order:2;font:800 10.5pt/1.25 ui-monospace,"SFMono-Regular",Consolas,monospace;letter-spacing:.06em;color:#1e1b4b;word-break:break-all;
-  margin:.4mm 1.4mm .2mm;padding:.5mm .4mm;border-radius:1.2mm;background:#eef2ff;border:.25mm solid #a5b4fc}
-.vgrid.small .vup{order:2;flex-direction:column;padding:.5mm 1.2mm;font-size:5.3pt;gap:.4mm;color:#6366f1;margin-top:auto}
-.vgrid.small .vup b{display:block;font:800 8pt/1.2 ui-monospace,Consolas,monospace;color:#1e1b4b;background:#eef2ff;border:.25mm solid #a5b4fc;border-radius:1mm;word-break:break-all}
+.vgrid.small .vcode{order:2;font:800 10.5pt/1.25 ui-monospace,"SFMono-Regular",Consolas,monospace;letter-spacing:.06em;color:#1e1b4b;white-space:nowrap;overflow:hidden;
+  margin:.4mm 1.4mm auto;padding:.5mm .6mm;border-radius:1.2mm;background:#eef2ff;border:.25mm solid #a5b4fc;display:flex;justify-content:center;align-items:center}
+.vgrid.small .fit{display:inline-block;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.vgrid.small .vup{order:2;display:flex;flex-direction:column;padding:.5mm 1.2mm;font-size:5.3pt;gap:.4mm;color:#6366f1;margin:auto 0}
+.vgrid.small .vup b{display:block;white-space:nowrap;overflow:hidden;font:800 8pt/1.2 ui-monospace,Consolas,monospace;color:#1e1b4b;background:#eef2ff;border:.25mm solid #a5b4fc;border-radius:1mm;word-break:break-all}
 .vgrid.small .vqr{order:3;width:11mm;height:11mm;margin:.4mm auto 0}
-.vgrid.small .vf{order:4;position:relative;margin-top:auto;padding:.7mm 1mm .6mm;font-size:5.2pt;color:#475569;word-break:break-word;border-top:.3mm dashed #a5b4fc;background:#eef2ff}
+.vgrid.small .vf{order:4;position:relative;margin-top:auto;padding:.7mm 1.6mm .6mm;font-size:5.2pt;line-height:1.25;color:#475569;border-top:.3mm dashed #a5b4fc;background:#eef2ff;display:flex;flex-direction:column;align-items:center}
+.vgrid.small .vf .fit{white-space:nowrap}
+.vgrid.small .voucher:has(.vqr) .vlog{display:none}
 /* lubang sobekan tiket di kiri-kanan garis putus-putus */
 .vgrid.small .vf::before,.vgrid.small .vf::after{content:"";position:absolute;top:-1.1mm;width:2mm;height:2mm;border-radius:50%;background:#fff;border:.3mm solid #c7d2fe}
 .vgrid.small .vf::before{left:-1.3mm}.vgrid.small .vf::after{right:-1.3mm}
@@ -314,3 +317,5 @@ details.panel>summary::-webkit-details-marker{display:none}
 }
 .idlepill small{font-size:11px;opacity:.7;margin-right:3px}
 @media (max-width:700px){.card.router.add{min-height:72px;flex-direction:row;gap:8px}}
+.vgrid.small .vcode .fit{padding-left:.06em}.vgrid.small .vl{padding-left:.12em}
+.vgrid.small .voucher:has(.vqr) .vcode{margin-bottom:.3mm}.vgrid.small .vqr{margin-bottom:auto}
