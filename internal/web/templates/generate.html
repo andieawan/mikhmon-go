@@ -12,7 +12,12 @@
   <label>Karakter <select name="charset">
     <option value="lower">Acak abcd</option><option value="upper">Acak ABCD</option><option value="upplow">Acak aBcD</option>
     <option value="lower1" selected>Acak abcd2345</option><option value="upper1">Acak ABCD2345</option><option value="upplow1">Acak aBcD2345</option>
-    <option value="num">Acak 1234</option></select></label>
+    <option value="num">Acak 1234</option>
+    <optgroup label="Pola baru">
+    <option value="lownum">Huruf lalu angka · abc234</option><option value="upnum">HURUF lalu angka · ABC234</option>
+    <option value="numlow">Angka lalu huruf · 234abc</option><option value="alt">Selang-seling · a2b3c4</option>
+    <option value="altup">Selang-seling besar · A2B3C4</option><option value="syl">Suku kata (mudah diucap) · kamuri</option>
+    <option value="sylnum">Suku kata + angka · kamu27</option></optgroup></select></label>
   </div><div>
   <label>Profile <select name="profile">{{range $d.Profiles}}<option>{{.}}</option>{{end}}</select></label>
   <label>Time Limit <input name="timelimit" placeholder="[wdhm] mis. 3h, 1d, 4w3d"></label>

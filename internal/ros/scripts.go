@@ -134,13 +134,41 @@ type GenOpts struct {
 	Server, Profile      string
 	Prefix, Chars        string
 	Length               int
+	Pattern              []string // opsional: himpunan karakter per posisi (mis. huruf lalu angka); menggantikan Chars×Length
 	UserEqPass           bool
 	TimeLimit, DataLimit string
 	Comment              string // comment lengkap, mis. "vc-344-12.18.26-ket"
 }
 
+// Slots: himpunan karakter untuk tiap posisi kode.
+func (o GenOpts) Slots() []string {
+	if len(o.Pattern) > 0 {
+		return o.Pattern
+	}
+	out := make([]string, o.Length)
+	for i := range out {
+		out[i] = o.Chars
+	}
+	return out
+}
+
+// rndExpr: ekspresi RouterOS pembentuk kode acak sesuai pola (posisi berurutan dengan himpunan sama digabung).
+func rndExpr(slots []string) string {
+	var parts []string
+	for i := 0; i < len(slots); {
+		j := i
+		for j < len(slots) && slots[j] == slots[i] {
+			j++
+		}
+		parts = append(parts, `[:rndstr from="`+rosSafe(slots[i])+`" length=`+strconv.Itoa(j-i)+`]`)
+		i = j
+	}
+	return strings.Join(parts, " . ")
+}
+
 func GenerateScript(o GenOpts) string {
-	pw := `:local p [:rndstr from="` + rosSafe(o.Chars) + `" length=` + strconv.Itoa(o.Length) + `]; `
+	expr := rndExpr(o.Slots())
+	pw := `:local p (` + expr + `); `
 	if o.UserEqPass {
 		pw = `:local p $u; `
 	}
@@ -156,9 +184,9 @@ func GenerateScript(o GenOpts) string {
 		srv = "all"
 	}
 	return fmt.Sprintf(`:local made 0; :local try 0; :while ($made < %d and $try < %d) do={ :set try ($try + 1); `+
-		`:local u ("%s" . [:rndstr from="%s" length=%d]); %s`+
+		`:local u ("%s" . %s); %s`+
 		`:if ([:len [/ip hotspot user find where name=$u]] = 0) do={ :do { /ip hotspot user add server="%s" name=$u password=$p profile="%s"%s comment="%s"; :set made ($made + 1) } on-error={} } }`,
-		o.Qty, o.Qty*3, rosSafe(o.Prefix), rosSafe(o.Chars), o.Length, pw, srv, rosSafe(o.Profile), extra, rosSafe(o.Comment))
+		o.Qty, o.Qty*3, rosSafe(o.Prefix), expr, pw, srv, rosSafe(o.Profile), extra, rosSafe(o.Comment))
 }
 
 // ---------- parsing tanggal & laporan ----------

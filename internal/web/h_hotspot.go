@@ -695,6 +695,56 @@ var charsets = map[string]string{
 	"num":     "0123456789",
 }
 
+// Pola kode: himpunan karakter per posisi. Huruf/angka yang mirip (l, o, 0, 1) tidak dipakai.
+const (
+	csLow   = "abcdefghijkmnpqrstuvwxyz"
+	csUp    = "ABCDEFGHJKLMNPQRSTUVWXYZ"
+	csDig   = "23456789"
+	csCons  = "bcdfghjkmnprstwyz"
+	csVowel = "aeiu"
+)
+
+var patterns = map[string]func(n int) []string{
+	"lownum": func(n int) []string { return split(n, csLow, csDig) },                                        // abc123
+	"upnum":  func(n int) []string { return split(n, csUp, csDig) },                                         // ABC123
+	"numlow": func(n int) []string { return split(n, csDig, csLow) },                                        // 123abc
+	"alt":    func(n int) []string { return alternate(n, csLow, csDig) },                                    // a1b2c3
+	"altup":  func(n int) []string { return alternate(n, csUp, csDig) },                                     // A1B2C3
+	"syl":    func(n int) []string { return alternate(n, csCons, csVowel) },                                 // kamuri
+	"sylnum": func(n int) []string { return append(alternate(max(n-2, 2), csCons, csVowel), csDig, csDig) }, // kamu27
+}
+
+func repeat(n int, cs string) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = cs
+	}
+	return out
+}
+
+// split: bagian depan dari a, sisanya (n/2) dari b.
+func split(n int, a, b string) []string { return append(repeat(n-n/2, a), repeat(n/2, b)...) }
+
+func alternate(n int, a, b string) []string {
+	out := make([]string, n)
+	for i := range out {
+		out[i] = a
+		if i%2 == 1 {
+			out[i] = b
+		}
+	}
+	return out
+}
+
+func randPattern(slots []string) string {
+	b := make([]byte, len(slots))
+	for i, cs := range slots {
+		k, _ := rand.Int(rand.Reader, big.NewInt(int64(len(cs))))
+		b[i] = cs[k.Int64()]
+	}
+	return string(b)
+}
+
 func randStr(chars string, n int) string {
 	b := make([]byte, n)
 	for i := range b {
@@ -725,6 +775,10 @@ func genOptsFrom(v func(string) string) (ros.GenOpts, string, error) {
 	if length < 3 || length > 12 {
 		length = 5
 	}
+	var pattern []string
+	if p := patterns[v("charset")]; p != nil {
+		pattern = p(length)
+	}
 	chars := charsets[v("charset")]
 	if chars == "" {
 		chars = charsets["lower1"]
@@ -736,7 +790,7 @@ func genOptsFrom(v func(string) string) (ros.GenOpts, string, error) {
 	}
 	comment := fmt.Sprintf("%s-%s-%s-%s", code, randDigits(), time.Now().Format("01.02.06"), rosClean(v("comment")))
 	return ros.GenOpts{Qty: qty, Server: v("server"), Profile: v("profile"),
-		Prefix: rosClean(v("prefix")), Chars: chars, Length: length, UserEqPass: eq,
+		Prefix: rosClean(v("prefix")), Chars: chars, Length: length, Pattern: pattern, UserEqPass: eq,
 		TimeLimit: strings.TrimSpace(v("timelimit")), DataLimit: limitBytes(v("datalimit"), v("unit")),
 		Comment: comment}, comment, nil
 }
@@ -779,10 +833,10 @@ func generateViaAPI(c ros.Client, o ros.GenOpts) error {
 	made, tries := 0, 0
 	for made < o.Qty && tries < o.Qty*3 {
 		tries++
-		u := o.Prefix + randStr(o.Chars, o.Length)
+		u := o.Prefix + randPattern(o.Slots())
 		p := u
 		if !o.UserEqPass {
-			p = randStr(o.Chars, o.Length)
+			p = randPattern(o.Slots())
 		}
 		a := map[string]string{"server": srv, "name": u, "password": p, "profile": o.Profile, "comment": o.Comment}
 		if o.TimeLimit != "" {

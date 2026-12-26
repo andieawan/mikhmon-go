@@ -29,7 +29,12 @@
     <option value="lower" {{if eq $e.Charset "lower"}}selected{{end}}>Acak abcd</option><option value="upper" {{if eq $e.Charset "upper"}}selected{{end}}>Acak ABCD</option>
     <option value="upplow" {{if eq $e.Charset "upplow"}}selected{{end}}>Acak aBcD</option><option value="lower1" {{if eq $e.Charset "lower1"}}selected{{end}}>Acak abcd2345</option>
     <option value="upper1" {{if eq $e.Charset "upper1"}}selected{{end}}>Acak ABCD2345</option><option value="upplow1" {{if eq $e.Charset "upplow1"}}selected{{end}}>Acak aBcD2345</option>
-    <option value="num" {{if eq $e.Charset "num"}}selected{{end}}>Acak 1234</option></select></label>
+    <option value="num" {{if eq $e.Charset "num"}}selected{{end}}>Acak 1234</option>
+    <optgroup label="Pola baru">
+    <option value="lownum" {{if eq $e.Charset "lownum"}}selected{{end}}>Huruf lalu angka · abc234</option><option value="upnum" {{if eq $e.Charset "upnum"}}selected{{end}}>HURUF lalu angka · ABC234</option>
+    <option value="numlow" {{if eq $e.Charset "numlow"}}selected{{end}}>Angka lalu huruf · 234abc</option><option value="alt" {{if eq $e.Charset "alt"}}selected{{end}}>Selang-seling · a2b3c4</option>
+    <option value="altup" {{if eq $e.Charset "altup"}}selected{{end}}>Selang-seling besar · A2B3C4</option><option value="syl" {{if eq $e.Charset "syl"}}selected{{end}}>Suku kata (mudah diucap) · kamuri</option>
+    <option value="sylnum" {{if eq $e.Charset "sylnum"}}selected{{end}}>Suku kata + angka · kamu27</option></optgroup></select></label>
   <label>Prefix <input name="prefix" value="{{$e.Prefix}}" maxlength="8"></label>
   <label>Time Limit <input name="timelimit" value="{{$e.TimeLim}}"></label>
   <label>Data Limit <span class="row"><input name="datalimit" type="number" min="0" value="{{$e.DataLim}}"><select name="unit"><option {{if eq $e.Unit "MB"}}selected{{end}}>MB</option><option {{if eq $e.Unit "GB"}}selected{{end}}>GB</option></select></span></label>

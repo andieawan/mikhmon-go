@@ -5,10 +5,12 @@ import (
 	"io"
 	"net/http/httptest"
 	"net/url"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"mikhmon-go/internal/ros"
 	"mikhmon-go/internal/store"
 )
 
@@ -451,5 +453,34 @@ func TestPPPTest(t *testing.T) {
 	}
 	if got := app.handleBot("62899000", "tes budi"); !strings.Contains(got, "hilang 50%") || !strings.Contains(got, "↓ 2 Kbps") {
 		t.Fatalf("bot: %q", got)
+	}
+}
+
+func TestCodePatterns(t *testing.T) {
+	re := map[string]string{
+		"lownum": `^[a-z]{3}[2-9]{3}$`, "upnum": `^[A-Z]{3}[2-9]{3}$`, "numlow": `^[2-9]{3}[a-z]{3}$`,
+		"alt": `^([a-z][2-9]){3}$`, "altup": `^([A-Z][2-9]){3}$`, "syl": `^([bcdfghjkmnprstwyz][aeiu]){3}$`, "sylnum": `^([bcdfghjkmnprstwyz][aeiu]){2}[2-9]{2}$`,
+	}
+	for k, pat := range re {
+		o, _, err := genOptsFrom(func(f string) string {
+			return map[string]string{"qty": "1", "length": "6", "charset": k, "mode": "vc"}[f]
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		for i := 0; i < 50; i++ {
+			if c := randPattern(o.Slots()); !regexp.MustCompile(pat).MatchString(c) {
+				t.Fatalf("%s: %q tidak cocok %s", k, c, pat)
+			}
+		}
+		if sc := ros.GenerateScript(o); !strings.Contains(sc, ":rndstr") {
+			t.Fatalf("%s: script tanpa rndstr", k)
+		}
+	}
+	o, _, _ := genOptsFrom(func(f string) string {
+		return map[string]string{"qty": "1", "length": "5", "charset": "lownum", "mode": "vc", "prefix": "x"}[f]
+	})
+	if sc := ros.GenerateScript(o); !strings.Contains(sc, `("x" . [:rndstr from="abcdefghijkmnpqrstuvwxyz" length=3] . [:rndstr from="23456789" length=2])`) {
+		t.Fatalf("script pola: %s", sc)
 	}
 }
