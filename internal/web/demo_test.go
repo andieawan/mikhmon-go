@@ -62,8 +62,10 @@ func TestDemo(t *testing.T) {
 	st.SetSetting("voucher_tpl", "mikhmon-kecil")
 	src2, _ := os.ReadFile("../../voucher-templates/mikhmon-kecil-qr.html")
 	st.SaveTemplate("mikhmon-kecil-qr", string(src2))
-	src3, _ := os.ReadFile("../../voucher-templates/mikhmon-kecil-qr-f4.html")
-	st.SaveTemplate("mikhmon-kecil-qr-f4", string(src3))
+	for _, n := range []string{"f4-kecil", "f4-kecil-qr"} {
+		b, _ := os.ReadFile("../../voucher-templates/" + n + ".html")
+		st.SaveTemplate(n, string(b))
+	}
 	st.SaveBillingConfig(1, store.BillingConfig{AutoIsolate: true, Grace: 3, Mode: "profile", IsolirProfile: "isolir", WATemplate: "Yth {nama}, tagihan {bulan} {tagihan}"})
 	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "budi", Fee: 150000, DueDay: 10, Phone: "0812", Active: true})
 	st.SaveCustomer(&store.Customer{RouterID: 1, Secret: "siti", Fee: 100000, DueDay: 20, Phone: "0813", Active: true})
