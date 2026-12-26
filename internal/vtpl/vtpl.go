@@ -101,6 +101,20 @@ func RenderAll(t *template.Template, data []map[string]any) (template.HTML, erro
 	return template.HTML(buf.String()), nil
 }
 
+// RenderEach merender satu template per voucher (untuk ditata per lembar kertas).
+func RenderEach(t *template.Template, data []map[string]any) ([]template.HTML, error) {
+	out := make([]template.HTML, 0, len(data))
+	var buf bytes.Buffer
+	for _, d := range data {
+		buf.Reset()
+		if err := t.Execute(&buf, d); err != nil {
+			return nil, err
+		}
+		out = append(out, template.HTML(buf.String()))
+	}
+	return out, nil
+}
+
 // QR menghasilkan data URI PNG kode QR, ukuran px persegi.
 func QR(text string, px int) (template.URL, error) {
 	png, err := qrcode.Encode(text, qrcode.Medium, px)

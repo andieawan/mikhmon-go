@@ -910,9 +910,9 @@ func (s *Server) printVouchers(w http.ResponseWriter, r *http.Request, rt *store
 		}
 		t, err := vtpl.Compile(tpl, src)
 		if err == nil {
-			var html template.HTML
-			if html, err = vtpl.RenderAll(t, data); err == nil {
-				s.render(w, r, "print_custom", &Page{Title: "Cetak Voucher", Router: rt, Bare: true, Data: map[string]any{"HTML": html, "N": len(data)}})
+			var items []template.HTML
+			if items, err = vtpl.RenderEach(t, data); err == nil {
+				s.render(w, r, "print_custom", &Page{Title: "Cetak Voucher", Router: rt, Bare: true, Data: map[string]any{"Items": items, "N": len(data)}})
 				return
 			}
 		}

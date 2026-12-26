@@ -6,9 +6,70 @@ table.voucher td{padding:1px 2px}
 #num{float:right;display:inline-block}
 .qrc{width:30px;height:30px;margin-top:1px}
 .qrcode{width:80px;height:80px;image-rendering:pixelated}
-@page{size:auto;margin:9mm 3mm 3mm 7mm}
-@media print{table{page-break-after:auto}tr,td{page-break-inside:avoid;page-break-after:auto}}
+/* mode bebas: seperti Mikhmon asli */
+#vfree .vi{display:inline-block;vertical-align:top}
+/* mode lembar: grid tetap per lembar, voucher diperkecil otomatis bila perlu */
+.vpage{width:205mm;height:320mm;display:grid;overflow:hidden;box-sizing:border-box;break-after:page;page-break-after:always;margin:0 auto}
+.vpage:last-child{break-after:auto;page-break-after:auto}
+.vcell{display:flex;align-items:flex-start;justify-content:center;overflow:hidden;min-width:0;min-height:0}
+.vcell>.vi{transform-origin:top center;display:inline-block}
+.noprint.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px;border-bottom:1px solid #ddd;font:14px system-ui,sans-serif}
+.noprint select{padding:6px 8px;border:1px solid #bbb;border-radius:8px;font:inherit}
+@media screen{.vpage{border:1px dashed #bbb;margin:10px auto}}
+@media print{.noprint{display:none!important}}
 </style>
-<div class="noprint bar"><button class="btn primary" onclick="print()">🖨️ Cetak</button> <span class="muted">{{.Data.N}} voucher</span></div>
-{{.Data.HTML}}
+<style id="pagecss">@page{size:215mm 330mm;margin:5mm}</style>
+<div class="noprint bar">
+  <button class="btn primary" onclick="print()">🖨️ Cetak</button>
+  <label>Tata letak
+    <select id="per">
+      <option value="77" selected>F4 · 77 per lembar (7×11)</option>
+      <option value="84">F4 · 84 per lembar (7×12)</option>
+      <option value="60">F4 · 60 per lembar (6×10)</option>
+      <option value="40">F4 · 40 per lembar (5×8)</option>
+      <option value="0">Bebas (seperti Mikhmon)</option>
+    </select></label>
+  <span class="muted" id="vinfo">{{.Data.N}} voucher</span>
+  <span class="muted small">Saat mencetak pilih kertas <b>F4/Folio (215×330 mm)</b>, margin <b>Default</b>, skala <b>100%</b>.</span>
+</div>
+<div id="vsrc" hidden>{{range .Data.Items}}<div class="vi">{{.}}</div>{{end}}</div>
+<div id="vout"></div>
+<script>
+(function(){
+  var src=document.getElementById('vsrc'), out=document.getElementById('vout'), sel=document.getElementById('per'),
+      info=document.getElementById('vinfo'), pagecss=document.getElementById('pagecss'), n={{.Data.N}};
+  var cols={77:[7,11],84:[7,12],60:[6,10],40:[5,8]};
+  try{var saved=localStorage.getItem('gr-print-per'); if(saved&&sel.querySelector('option[value="'+saved+'"]'))sel.value=saved;}catch(e){}
+  function layout(){
+    var per=+sel.value; try{localStorage.setItem('gr-print-per',sel.value)}catch(e){}
+    out.innerHTML='';
+    var items=Array.prototype.map.call(src.children,function(x){return x.cloneNode(true)});
+    if(!per){
+      pagecss.textContent='@page{size:auto;margin:9mm 3mm 3mm 7mm}';
+      var f=document.createElement('div'); f.id='vfree'; items.forEach(function(i){f.appendChild(i)}); out.appendChild(f);
+      info.textContent=n+' voucher';
+      return;
+    }
+    pagecss.textContent='@page{size:215mm 330mm;margin:5mm}';
+    var c=cols[per][0], r=cols[per][1], pages=Math.ceil(items.length/per);
+    for(var p=0;p<pages;p++){
+      var pg=document.createElement('div'); pg.className='vpage';
+      pg.style.gridTemplateColumns='repeat('+c+',minmax(0,1fr))'; pg.style.gridTemplateRows='repeat('+r+',minmax(0,1fr))';
+      items.slice(p*per,(p+1)*per).forEach(function(i){var cell=document.createElement('div'); cell.className='vcell'; cell.appendChild(i); pg.appendChild(cell)});
+      out.appendChild(pg);
+    }
+    // perkecil voucher (tidak pernah diperbesar) agar muat di kotaknya
+    var cells=out.querySelectorAll('.vcell'), k=1;
+    cells.forEach(function(cell){
+      var v=cell.firstChild, w=v.offsetWidth, h=v.offsetHeight;
+      if(w&&h)k=Math.min(k,cell.clientWidth/w,cell.clientHeight/h);
+    });
+    k=Math.max(0.3,k*0.98);
+    cells.forEach(function(cell){cell.firstChild.style.transform=k<1?'scale('+k.toFixed(3)+')':''});
+    info.textContent=n+' voucher · '+pages+' lembar F4'+(k<1?' · voucher diperkecil '+Math.round(k*100)+'%':'');
+  }
+  sel.addEventListener('change',layout);
+  if(document.readyState==='complete')layout(); else addEventListener('load',layout);
+})();
+</script>
 {{end}}
