@@ -3,6 +3,7 @@ package web
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"sort"
 	"strconv"
@@ -142,6 +143,11 @@ func (s *Server) appsInstall(w http.ResponseWriter, r *http.Request, rt *store.R
 		s.flash(r, "QUIC ditolak: YouTube/Instagram/TikTok akan memakai HTTPS biasa sehingga bisa dihitung. Tunggu 10–30 menit.")
 		redirect(w, r, back)
 		return
+	case "sample":
+		s.sampleAppsWith(rt, c)
+		s.flash(r, "Penghitung dibaca sekarang. Bila ini pembacaan pertama, ulangi lagi sebentar lagi supaya selisihnya tercatat.")
+		redirect(w, r, back)
+		return
 	case "quic-off":
 		if ids := quicRules(c); len(ids) > 0 {
 			c.Remove("/ip/firewall/filter", ids...)
@@ -182,7 +188,8 @@ func (s *Server) appsInstall(w http.ResponseWriter, r *http.Request, rt *store.R
 	delete(s.appLast, rt.ID) // mulai hitung dari nol
 	s.usageMu.Unlock()
 	s.st.SetSetting(appCtrKey(rt), "")
-	s.flash(r, "Statistik aplikasi dipasang. Data mulai terkumpul dalam 5–10 menit.")
+	s.sampleAppsWith(rt, c) // langsung jadikan patokan, data pertama muncul pada pembacaan berikutnya
+	s.flash(r, "Statistik aplikasi dipasang. Data mulai terkumpul dalam ±5 menit.")
 	redirect(w, r, back)
 }
 
@@ -195,9 +202,13 @@ func (s *Server) sampleApps(rt *store.Router) {
 	if err != nil {
 		return
 	}
+	defer release()
+	s.sampleAppsWith(rt, c)
+}
+
+func (s *Server) sampleAppsWith(rt *store.Router, c ros.Client) {
 	list, err := c.Print("/ip/firewall/mangle", nil, "comment", "bytes", "disabled")
 	now := s.rnow(rt, c)
-	release()
 	if err != nil {
 		return
 	}
@@ -248,7 +259,9 @@ func (s *Server) sampleApps(rt *store.Router) {
 		}
 		deltas[appOther] = delta(appOther)
 	}
-	s.st.AddAppBytes(rt.ID, now.Format("2006-01-02 15"), deltas)
+	if err := s.st.AddAppBytes(rt.ID, now.Format("2006-01-02 15"), deltas); err != nil {
+		log.Printf("statistik aplikasi %s: %v", rt.Session, err)
+	}
 }
 
 type appRow struct {
