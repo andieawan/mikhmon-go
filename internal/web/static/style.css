@@ -301,3 +301,4 @@ details.panel>summary::-webkit-details-marker{display:none}
   .tbl.cards.compact td:first-child:has(>input[type=checkbox])+td{padding-right:10px}
   .tbl.cards.compact td:last-child{grid-column:1/-1;flex-direction:row;gap:14px}
 }
+.idlepill small{font-size:11px;opacity:.7;margin-right:3px}
