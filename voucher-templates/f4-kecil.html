@@ -1,19 +1,19 @@
-<table class="voucher" style="display: inline-table; width: 100px; margin: 2px;">
+<table class="voucher" style="display: inline-table; width: 100px; margin: 2px; border: 2px solid #1e40af; border-radius: 6px; overflow: hidden; background: #ffffff; -webkit-print-color-adjust: exact; print-color-adjust: exact;">
   <tbody>
   <tr>
-  <td style="width: 100%; text-align: left; font-size: 10px; font-weight:bold; border-bottom: 1px black solid; white-space:nowrap;"><?= $hotspotname; ?><span id="num"><?= " [$num]"; ?></span></td>
+  <td style="width: 100%; text-align: left; font-size: 10px; font-weight:bold; color: #ffffff; background: linear-gradient(90deg, #1e40af, #2563eb); padding: 2px 4px; white-space:nowrap;"><?= $hotspotname; ?><span id="num" style="color: #fde68a;"><?= " [$num]"; ?></span></td>
   </tr>
   <tr>
-  <td style="text-align: center; padding: 2px 3px;">
+  <td style="text-align: center; padding: 3px 4px 4px; background: #eff6ff;">
   <?php if ($usermode == "vc") { ?>
-  <div style="font-size: 10px; white-space:nowrap;">Kode Voucher</div>
-  <div style="font-size: 15px; font-weight:bold; border: 1px solid black; margin: 1px 0 2px; white-space:nowrap;"><?= $username; ?></div>
+  <div style="font-size: 10px; color: #1e3a8a; white-space:nowrap;">Kode Voucher</div>
+  <div style="font-size: 15px; font-weight:bold; color: #0f172a; background: #ffffff; border: 1.5px solid #2563eb; border-radius: 4px; margin: 1px 0 3px; letter-spacing: .5px; white-space:nowrap;"><?= $username; ?></div>
   <?php } elseif ($usermode == "up") { ?>
-  <div style="font-size: 9px;">User / Pass</div>
-  <div style="font-size: 12px; font-weight:bold; border: 1px solid black; white-space:nowrap;"><?= $username; ?></div>
-  <div style="font-size: 12px; font-weight:bold; border: 1px solid black; border-top: 0; margin-bottom: 2px; white-space:nowrap;"><?= $password; ?></div>
+  <div style="font-size: 9px; color: #1e3a8a;">User / Pass</div>
+  <div style="font-size: 12px; font-weight:bold; color: #0f172a; background: #ffffff; border: 1.5px solid #2563eb; border-radius: 4px 4px 0 0; white-space:nowrap;"><?= $username; ?></div>
+  <div style="font-size: 12px; font-weight:bold; color: #0f172a; background: #ffffff; border: 1.5px solid #2563eb; border-top: 0; border-radius: 0 0 4px 4px; margin-bottom: 3px; white-space:nowrap;"><?= $password; ?></div>
   <?php } ?>
-  <div style="font-size: 10px; font-weight:bold; border: 1px solid black; white-space:nowrap;"><?= $validity; ?> <?= $price; ?></div>
+  <div style="font-size: 10px; font-weight:bold; color: #ffffff; background: #f97316; border-radius: 999px; padding: 1px 0; white-space:nowrap;"><?= $validity; ?> <?= $price; ?></div>
   </td>
   </tr>
   </tbody>

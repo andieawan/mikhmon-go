@@ -17,6 +17,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -404,10 +405,23 @@ func (s *Store) DeleteTemplate(name string) error {
 	return err
 }
 
-// SeedTemplate menambah template bawaan hanya jika belum ada (tidak menimpa hasil edit).
-func (s *Store) SeedTemplate(name, src string) {
-	if _, ok := s.Template(name); !ok {
-		s.SaveTemplate(name, src)
+// SeedTemplate menambah template bawaan bila belum ada, dan memperbaruinya ke versi baru
+// selama isinya masih sama persis dengan versi bawaan sebelumnya (hasil edit pengguna tidak ditimpa).
+// oldHashes: sha256 versi bawaan lama yang dipasang sebelum pencatatan hash ada.
+func (s *Store) SeedTemplate(name, src string, oldHashes ...string) {
+	sum := func(x string) string { h := sha256.Sum256([]byte(x)); return hex.EncodeToString(h[:]) }
+	cur, ok := s.Template(name)
+	switch {
+	case !ok:
+	case cur == src:
+		s.SetSetting("tplseed:"+name, sum(src))
+		return
+	case s.Setting("tplseed:"+name, "") == sum(cur) || slices.Contains(oldHashes, sum(cur)):
+	default:
+		return // sudah diedit pengguna
+	}
+	if s.SaveTemplate(name, src) == nil {
+		s.SetSetting("tplseed:"+name, sum(src))
 	}
 }
 

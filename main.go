@@ -58,9 +58,15 @@ func main() {
 	}
 
 	files, _ := fs.Glob(seedTemplates, "voucher-templates/*.html")
+	// hash versi bawaan lama (sebelum pencatatan hash) supaya ikut diperbarui otomatis
+	oldSeed := map[string][]string{
+		"f4-kecil":    {"516eb06dd2fa2639f80697011202adfa50fa2c8eb1a28b9eebda4c9f8d1435ac"},
+		"f4-kecil-qr": {"c09216c861e475dfd36d14caa707de840eac05e6866007a11dc2affaca743188"},
+	}
 	for _, f := range files {
 		b, _ := seedTemplates.ReadFile(f)
-		st.SeedTemplate(strings.TrimSuffix(path.Base(f), ".html"), string(b))
+		name := strings.TrimSuffix(path.Base(f), ".html")
+		st.SeedTemplate(name, string(b), oldSeed[name]...)
 	}
 
 	srv, err := web.New(st)
