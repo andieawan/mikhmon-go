@@ -34,7 +34,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.15.5"
+const Version = "0.15.6"
 
 type Server struct {
 	// status kerja latar belakang
@@ -428,9 +428,12 @@ func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, rt *store.Rou
 	w.Header().Set("Retry-After", "30")
 	w.WriteHeader(http.StatusServiceUnavailable)
 	msg := err.Error()
-	if rt != nil && rt.ViaWG() {
+	timeout := strings.Contains(msg, "i/o timeout") || strings.Contains(msg, "deadline exceeded") || strings.Contains(msg, "connection refused")
+	if strings.Contains(msg, "invalid user name or password") {
+		msg += "\n\nTerowongan & koneksi ke router sudah tembus, tetapi username/password API ditolak router. Buka Setting Router lalu isi ulang username dan password user MikroTik (user di System → Users yang punya hak api)."
+	} else if rt != nil && rt.ViaWG() && timeout {
 		msg += "\n\nRouter ini memakai jalur WireGuard. Cek menu WireGuard: bila statusnya \"menunggu\", router belum tersambung — pastikan script sudah ditempel di router, port UDP diteruskan ke server Go-Router, dan alamat publik memakai DNS only (bukan awan oranye Cloudflare)."
-	} else if strings.Contains(msg, "i/o timeout") || strings.Contains(msg, "deadline exceeded") {
+	} else if timeout {
 		msg += "\n\nRouter terlalu lama menjawab. Biasanya karena router sedang sibuk (mis. memproses belasan ribu catatan penjualan, atau arsip sedang berjalan) atau koneksi/tunnel lambat. Coba lagi sebentar lagi."
 	}
 	s.render(w, r, "error", &Page{Title: "Galat", Router: rt, Data: msg})
