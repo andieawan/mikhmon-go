@@ -34,7 +34,7 @@ var tplFS embed.FS
 //go:embed static
 var staticFS embed.FS
 
-const Version = "0.13.4"
+const Version = "0.13.5"
 
 type Server struct {
 	// status kerja latar belakang
@@ -43,6 +43,7 @@ type Server struct {
 	usageMu   sync.Mutex
 	usageLast map[int64]map[string]usageSample
 	appLast   map[int64]map[string]int64
+	appLastAt map[int64]time.Time
 	backupMu  sync.Mutex
 	restart   func()
 	botInbox  []botIn
@@ -87,7 +88,7 @@ var noWorker = false
 func New(st *store.Store) (*Server, error) {
 	s := &Server{st: st, sessions: map[string]*session{}, secret: st.SessionSecret(), fails: map[string]*failInfo{}, pool: newPool(), wg: wgs.New(),
 		bot:       botState{router: map[string]int64{}, rebootAt: map[string]time.Time{}},
-		bcastRuns: map[int64]*bcastRun{}, usageLast: map[int64]map[string]usageSample{}, appLast: map[int64]map[string]int64{}}
+		bcastRuns: map[int64]*bcastRun{}, usageLast: map[int64]map[string]usageSample{}, appLast: map[int64]map[string]int64{}, appLastAt: map[int64]time.Time{}}
 	if err := s.loadTemplates(); err != nil {
 		return nil, err
 	}

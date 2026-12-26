@@ -158,6 +158,7 @@ func (s *Server) sampleApps(rt *store.Router) {
 	s.usageMu.Lock()
 	prev := s.appLast[rt.ID]
 	s.appLast[rt.ID] = cur
+	s.appLastAt[rt.ID] = time.Now()
 	s.usageMu.Unlock()
 	if prev == nil {
 		return // sampel pertama: patokan
@@ -254,10 +255,38 @@ func (s *Server) appsPage(w http.ResponseWriter, r *http.Request, rt *store.Rout
 	}
 	// status pemasangan di router
 	installed, fasttrack := false, false
-	if l, err := c.Print("/ip/firewall/mangle", nil, "comment"); err == nil {
+	type counter struct {
+		Name  string
+		Bytes int64
+	}
+	var counters []counter
+	learned := 0
+	if l, err := c.Print("/ip/firewall/mangle", nil, "comment", "bytes", "disabled"); err == nil {
 		for _, m := range l {
-			installed = installed || strings.HasPrefix(m["comment"], "gr-app:")
+			if cat, ok := strings.CutPrefix(m["comment"], "gr-app:"); ok {
+				installed = true
+				b, _ := strconv.ParseInt(m["bytes"], 10, 64)
+				name := appCatName(cat)
+				if m["disabled"] == "true" {
+					name += " (nonaktif)"
+				}
+				counters = append(counters, counter{name, b})
+			}
 		}
+	}
+	if l, err := c.Print("/ip/firewall/address-list", nil, "list"); err == nil {
+		for _, a := range l {
+			if strings.HasPrefix(a["list"], "gr-app-") {
+				learned++
+			}
+		}
+	}
+	s.usageMu.Lock()
+	lastAt := s.appLastAt[rt.ID]
+	s.usageMu.Unlock()
+	lastSample := "belum ada sejak aplikasi dijalankan"
+	if !lastAt.IsZero() {
+		lastSample = durID(time.Since(lastAt)) + " lalu"
 	}
 	if l, err := c.Print("/ip/firewall/filter", map[string]string{"action": "fasttrack-connection"}, "disabled"); err == nil {
 		for _, f := range l {
@@ -278,6 +307,6 @@ func (s *Server) appsPage(w http.ResponseWriter, r *http.Request, rt *store.Rout
 	s.render(w, r, "apps", &Page{Title: "Statistik Aplikasi", Router: rt, Active: "apps", Data: map[string]any{
 		"Rows": list, "Total": total, "Month": month, "Months": withMonth(s.st.AppMonths(rt.ID), now),
 		"Busy": busy, "BusyMbps": busyV, "PerCust": perCust, "Active": active, "Peak": peakStr,
-		"Installed": installed, "Fasttrack": fasttrack, "Charts": charts, "Script": appScript(), "Cats": appCats,
+		"Installed": installed, "Fasttrack": fasttrack, "Counters": counters, "Learned": learned, "LastSample": lastSample, "Charts": charts, "Script": appScript(), "Cats": appCats,
 	}})
 }
