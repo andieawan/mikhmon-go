@@ -46,7 +46,9 @@
   </div>
   <div class="row"><button class="btn primary">{{icon "save"}}Simpan</button></div>
   <details class="adv"><summary class="muted small">Daftar perintah admin</summary><pre class="code">status · ppp · cek &lt;nama&gt; · aktif · voucher &lt;profile&gt; [jumlah] · penjualan · tagihan
-bayar &lt;nama&gt; [nominal] · kick &lt;nama&gt; · reboot · router · pakai &lt;nama router&gt; · menu</pre></details>
+bayar &lt;nama&gt; [nominal] · kick &lt;nama&gt; · reboot · router · pakai &lt;nama router&gt; · menu
+PPPoE: paket · paket &lt;nama&gt; &lt;paket&gt; · tambah &lt;user&gt; &lt;pass&gt; &lt;paket&gt; [biaya] [no WA] · nonaktif/aktifkan &lt;nama&gt;
+       password &lt;nama&gt; &lt;baru&gt; · isolir/buka &lt;nama&gt; · kuota [nama] · hapus &lt;nama&gt; (konfirmasi: hapus &lt;nama&gt; ya)</pre></details>
   <h4 style="margin:14px 0 6px">Pesan masuk terakhir</h4>
   <div class="scroll"><table class="tbl small"><thead><tr><th>Waktu</th><th>Dari</th><th>Pesan</th><th>Hasil</th></tr></thead><tbody>
   {{range $d.Inbox}}<tr><td class="nowrap">{{.At}}</td><td>{{.From}}</td><td>{{.Text}}</td><td>{{if eq .Result "dibalas"}}<span class="badge b-lunas">dibalas</span>{{else}}<span class="muted">{{.Result}}</span>{{end}}</td></tr>

@@ -21,6 +21,7 @@ type botState struct {
 	mu       sync.Mutex
 	router   map[string]int64     // router pilihan tiap pengirim
 	rebootAt map[string]time.Time // menunggu konfirmasi reboot
+	pending  map[string]time.Time // perintah lain yang menunggu konfirmasi (mis. hapus secret)
 }
 
 const botAdminMenu = `🤖 *Go-Router — perintah admin*
@@ -34,6 +35,15 @@ const botAdminMenu = `🤖 *Go-Router — perintah admin*
 • *bayar <nama> [nominal] [4bln]* — catat pembayaran (bisa di muka)
 • *tunda <nama>* — tunda tagihan bulan ini ke bulan depan
 • *kick <nama>* — putuskan sesi hotspot/PPPoE
+*PPPoE*
+• *paket* — daftar paket · *paket <nama> <paket>* — ganti paket
+• *tambah <user> <pass> <paket> [biaya] [no WA]* — secret baru
+• *nonaktif <nama>* / *aktifkan <nama>*
+• *password <nama> <baru>* — ganti password
+• *isolir <nama>* / *buka <nama>* — isolir manual
+• *kuota [nama]* — pemakaian bulan ini
+• *hapus <nama>* — hapus secret (perlu konfirmasi)
+*Router*
 • *reboot* — restart router (perlu konfirmasi)
 • *router* / *pakai <nama router>* — pilih router`
 
@@ -520,6 +530,9 @@ func (s *Server) botAdminCmd(cfg store.BotConfig, from string, rt *store.Router,
 		c.Exec("/system/reboot", nil)
 		go func() { time.Sleep(2 * time.Second); s.pool.invalidate(rt.ID) }()
 		return "🔄 Perintah reboot dikirim ke *" + rt.Session + "*."
+	}
+	if out, ok := s.botPPPCmd(from, rt, c, cmd, args); ok {
+		return out
 	}
 	return ""
 }

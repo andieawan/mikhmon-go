@@ -380,3 +380,78 @@ func TestCustStatusSingleSource(t *testing.T) {
 		t.Fatal("label")
 	}
 }
+
+func TestBotPPPCommands(t *testing.T) {
+	fake := newFake()
+	fake.tables["/ppp/profile"] = []map[string]any{{".id": "*p1", "name": "10M", "rate-limit": "10M/10M"}, {".id": "*p2", "name": "20M"}, {".id": "*p3", "name": "isolir"}}
+	fake.tables["/ppp/secret"] = []map[string]any{{".id": "*1", "name": "budi", "profile": "10M", "password": "lama"}}
+	fake.tables["/ppp/active"] = []map[string]any{{".id": "*a", "name": "budi"}}
+	rsrv := httptest.NewTLSServer(fake)
+	defer rsrv.Close()
+	ru, _ := url.Parse(rsrv.URL)
+	st, _ := store.Open(t.TempDir())
+	var port int
+	fmt.Sscan(ru.Port(), &port)
+	st.SaveRouter(&store.Router{Session: "rz", Host: ru.Hostname(), Port: port, ConnType: "rest", Username: "a", Password: "b", InsecureTLS: true, Currency: "Rp"})
+	st.SaveBotConfig(store.BotConfig{Enabled: true, Admins: "0899000"})
+	app, _ := New(st)
+	app.SetMessenger(&fakeWA{})
+	admin := "62899000"
+	check := func(msg, want string) {
+		t.Helper()
+		if got := app.handleBot(admin, msg); !strings.Contains(got, want) {
+			t.Fatalf("%q -> %q, mau berisi %q", msg, got, want)
+		}
+	}
+	sec := func(name string) map[string]any {
+		fake.mu.Lock()
+		defer fake.mu.Unlock()
+		for _, x := range fake.tables["/ppp/secret"] {
+			if x["name"] == name {
+				return x
+			}
+		}
+		return nil
+	}
+	check("menu", "*tambah <user>")
+	check("paket", "10M — 10M/10M (1 pelanggan)")
+	check("tambah andi Rahasia1 20M 150.000 08123", "Secret PPPoE *andi* dibuat")
+	if s := sec("andi"); s == nil || s["password"] != "Rahasia1" || s["profile"] != "20M" {
+		t.Fatalf("secret andi: %v", s)
+	}
+	if cu := st.Customers(1)["andi"]; cu == nil || cu.Fee != 150000 || cu.Phone != "08123" {
+		t.Fatalf("tagihan andi: %+v", cu)
+	}
+	check("tambah andi x 20M", "sudah ada")
+	check("paket budi 99M", "tidak ada")
+	check("paket budi 20M", "10M → *20M*")
+	if sec("budi")["profile"] != "20M" {
+		t.Fatal("paket tidak berubah")
+	}
+	check("password budi BaruSekali", "diganti")
+	if sec("budi")["password"] != "BaruSekali" {
+		t.Fatal("password tidak berubah (huruf besar harus dipertahankan)")
+	}
+	check("nonaktif budi", "dinonaktifkan")
+	if sec("budi")["disabled"] != "yes" && sec("budi")["disabled"] != "true" {
+		t.Fatalf("disabled: %v", sec("budi"))
+	}
+	check("aktifkan budi", "diaktifkan")
+	check("isolir budi", "belum terdaftar di Tagihan")
+	check("isolir andi", "diisolir")
+	check("paket andi 10M", "aktif saat isolir dibuka")
+	check("buka andi", "dibuka")
+	if sec("andi")["profile"] != "10M" {
+		t.Fatalf("setelah buka isolir paket harus 10M: %v", sec("andi"))
+	}
+	check("hapus andi", "Balas *hapus andi ya*")
+	if sec("andi") == nil {
+		t.Fatal("terhapus tanpa konfirmasi")
+	}
+	check("hapus andi ya", "dihapus")
+	if sec("andi") != nil || st.Customers(1)["andi"].Active {
+		t.Fatal("hapus gagal / tagihan masih aktif")
+	}
+	check("hapus budi ya", "Balas *hapus budi ya*") // konfirmasi tanpa permintaan sebelumnya tidak berlaku
+	check("kuota", "Belum ada data")
+}
