@@ -88,6 +88,11 @@ func TestDemo(t *testing.T) {
 	st.AddPayment(1, store.Payment{Secret: "andi", Period: "2026-11", Amount: 150000})
 	st.SaveQuickPrint(&store.QuickPrint{RouterID: 1, Name: "10 x Rp1000", Qty: 10, Profile: "Rp1000", Mode: "vc", Length: 5, Charset: "lower1", Engine: "api", QR: true})
 	st.SaveQuickPrint(&store.QuickPrint{RouterID: 1, Name: "5 x Harian", Qty: 5, Profile: "Harian", Mode: "vc", Length: 6, Charset: "num", Engine: "api"})
-	app, _ := New(st)
-	http.ListenAndServe("127.0.0.1:8099", app.Handler())
+	app, err := New(st)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := http.ListenAndServe("127.0.0.1:8099", app.Handler()); err != nil {
+		t.Log(err)
+	}
 }

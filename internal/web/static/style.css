@@ -58,7 +58,7 @@ code{font:12px var(--mono);background:var(--panel-2);border:1px solid var(--line
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:16px;box-shadow:var(--shadow)}
 .card.narrow{max-width:440px;margin-left:auto;margin-right:auto}.card.wide{max-width:860px;margin-left:0}
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}.cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
-.grid,.grid3,.grid4{display:grid;gap:14px;margin-bottom:16px}.grid{grid-template-columns:repeat(auto-fill,minmax(250px,1fr))}
+.grid,.grid3,.grid4{display:grid;gap:14px;margin-bottom:16px}.grid{grid-template-columns:repeat(auto-fill,minmax(280px,1fr))}
 .grid3{grid-template-columns:repeat(3,1fr)}.grid4{grid-template-columns:repeat(4,1fr)}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
 .filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -229,7 +229,10 @@ details.adv{margin:4px 0 8px}details.adv summary{margin-bottom:8px}
 
 /* --- perbaikan tampilan v0.5.1 --- */
 .qgrid>p{grid-column:1/-1;margin:0}
-.card.router .row{flex-wrap:nowrap}.card.router .row .btn.primary{flex:1;justify-content:center}
+.card.router{gap:10px}.rhead{display:flex;gap:12px;align-items:center;min-width:0}.rname{min-width:0}.rname b{font-size:16px}
+.rvia{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:3px;overflow-wrap:anywhere}.rvia .badge svg{width:12px;height:12px;vertical-align:-1px}
+.ractions{display:flex;gap:8px;align-items:stretch;margin-top:auto}.ractions .btn.primary{flex:1;min-width:0;justify-content:center;white-space:nowrap}
+.ractions form{display:flex;margin:0}.btn.sq{width:40px;padding:0;justify-content:center;flex:none}
 .cols.astart{align-items:start}
 .tbl td.bad{color:var(--bad)}
 #navbar{position:fixed;top:0;left:0;height:3px;width:0;z-index:999;background:linear-gradient(90deg,#7c5cff,#4f7cff);box-shadow:0 0 8px #7c5cff88;opacity:0;transition:width .3s ease,opacity .3s}
@@ -302,3 +305,4 @@ details.panel>summary::-webkit-details-marker{display:none}
   .tbl.cards.compact td:last-child{grid-column:1/-1;flex-direction:row;gap:14px}
 }
 .idlepill small{font-size:11px;opacity:.7;margin-right:3px}
+@media (max-width:700px){.card.router.add{min-height:72px;flex-direction:row;gap:8px}}
